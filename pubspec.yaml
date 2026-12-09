@@ -11,6 +11,7 @@ dependencies:
   image: ^4.2.0
   video_player: ^2.9.0
   path_provider: ^2.1.0
+  sensors_plus: ^6.0.0
 dev_dependencies:
   flutter_launcher_icons: ^0.14.1
 flutter_launcher_icons:
