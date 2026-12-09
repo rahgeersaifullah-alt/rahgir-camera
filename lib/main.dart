@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 import 'package:video_player/video_player.dart';
 
 const navy = Color(0xFF0A1128);
@@ -20,6 +23,7 @@ final ValueNotifier<int> galleryTick = ValueNotifier(0);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   cams = await availableCameras();
   final docs = await getApplicationDocumentsDirectory();
   store = Directory('${docs.path}/rahgeer');
@@ -30,12 +34,96 @@ Future<void> main() async {
     theme: ThemeData.dark(useMaterial3: true).copyWith(
       scaffoldBackgroundColor: navy,
       colorScheme: const ColorScheme.dark(primary: blue, secondary: gold),
+      appBarTheme: const AppBarTheme(backgroundColor: panel),
     ),
-    home: const Shell(),
+    home: const Splash(),
   ));
 }
 
 double cl(double v) => v < 0 ? 0.0 : (v > 255 ? 255.0 : v);
+int ci(double v) {
+  final r = v.round();
+  return r < 0 ? 0 : (r > 255 ? 255 : r);
+}
+
+// ---------- सुंदर शीर्षक और पैनल ----------
+Widget gtitle(String t) => ShaderMask(
+      shaderCallback: (r) =>
+          const LinearGradient(colors: [Colors.white, gold]).createShader(r),
+      child: Text(t,
+          style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+              color: Colors.white)),
+    );
+
+Widget glass(Widget child) => Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient:
+            const LinearGradient(colors: [Color(0xFF14224A), Color(0xFF0D1631)]),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0x442E7BFF)),
+      ),
+      child: child,
+    );
+
+class Splash extends StatefulWidget {
+  const Splash({super.key});
+  @override
+  State<Splash> createState() => _SplashState();
+}
+
+class _SplashState extends State<Splash> {
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 1600), () {
+      if (!mounted) return;
+      Navigator.pushReplacement(
+          context, MaterialPageRoute(builder: (_) => const Shell()));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              colors: [Color(0xFF0A1128), Color(0xFF16307A)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter),
+        ),
+        child: Center(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 900),
+            builder: (_, v, child) => Opacity(opacity: v, child: child),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.camera, size: 96, color: gold),
+              const SizedBox(height: 16),
+              ShaderMask(
+                shaderCallback: (r) => const LinearGradient(
+                    colors: [Colors.white, gold]).createShader(r),
+                child: const Text('Rahgeer Camera',
+                    style: TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white)),
+              ),
+              const SizedBox(height: 8),
+              const Text('Capture More... Get Better...',
+                  style: TextStyle(color: Colors.white70, letterSpacing: 1)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 // ---------- फ़िल्टर सिस्टम (नया फ़िल्टर जोड़ना = नीचे एक लाइन) ----------
 class FDef {
@@ -56,6 +144,8 @@ const List<FDef> allFilters = [
   FDef('Peach', 'Beauty', b: .05, s: 1.1, w: .3, t: -.05),
   FDef('Milky', 'Beauty', b: .1, c: .88, s: .85, f: .05),
   FDef('Doll', 'Beauty', b: .07, c: .92, s: 1.15, w: .05, t: -.08),
+  FDef('Glass Skin', 'Beauty', b: .07, c: .93, s: .92, w: .06, f: .03),
+  FDef('Sun Kissed', 'Beauty', b: .04, s: 1.15, w: .35, t: .05),
   // Natural
   FDef('Natural', 'Natural', b: .02, s: 1.05),
   FDef('Fresh', 'Natural', b: .04, c: 1.05, s: 1.15, w: -.05),
@@ -63,6 +153,7 @@ const List<FDef> allFilters = [
   FDef('Daylight', 'Natural', b: .02, c: 1.05, s: 1.1, w: .05),
   FDef('True Color', 'Natural', c: 1.03, s: 1.02),
   FDef('Breeze', 'Natural', b: .03, s: 1.1, w: -.1),
+  FDef('Pure', 'Natural', b: .01, c: 1.04),
   // Portrait
   FDef('Portrait', 'Portrait', c: 1.08, s: 1.05, w: .1),
   FDef('Studio', 'Portrait', b: .03, c: 1.15, s: .95),
@@ -70,6 +161,8 @@ const List<FDef> allFilters = [
   FDef('Skin Pro', 'Portrait', b: .02, c: 1.05, s: .98, w: .08),
   FDef('Headshot', 'Portrait', b: .02, c: 1.12, s: .92),
   FDef('Soft Focus', 'Portrait', b: .04, c: .9, f: .05),
+  FDef('Bokeh Tone', 'Portrait', b: .02, c: 1.1, s: 1.1, w: .05),
+  FDef('Studio Soft', 'Portrait', b: .05, c: .98, s: .95),
   // Cinematic
   FDef('Cine Teal', 'Cinematic', c: 1.2, s: 1.1, w: -.3, t: -.1, f: .05),
   FDef('Cine Warm', 'Cinematic', c: 1.15, s: .95, w: .3, f: .08),
@@ -77,12 +170,16 @@ const List<FDef> allFilters = [
   FDef('Blockbuster', 'Cinematic', c: 1.3, s: 1.15, w: -.2, t: -.05),
   FDef('Noir Teal', 'Cinematic', b: -.05, c: 1.25, s: .7, w: -.35),
   FDef('Epic Gold', 'Cinematic', b: -.03, c: 1.2, s: 1.2, w: .35),
+  FDef('Teal Orange', 'Cinematic', c: 1.25, s: 1.2, w: .15, t: -.15),
+  FDef('Dark Fantasy', 'Cinematic', b: -.08, c: 1.4, s: .8, w: -.2),
+  FDef('Vintage Cine', 'Cinematic', c: 1.1, s: .85, w: .25, f: .12),
   // Vintage
   FDef('Vintage', 'Vintage', c: .9, s: .7, w: .3, f: .15),
   FDef('Old Photo', 'Vintage', c: .85, s: .4, w: .45, f: .2),
   FDef('Faded', 'Vintage', c: .8, s: .8, f: .25),
   FDef('Sepia Tone', 'Vintage', c: .95, s: .35, w: .55, f: .1),
   FDef('Aged', 'Vintage', b: -.02, c: .8, s: .55, w: .35, f: .25),
+  FDef('Rustic', 'Vintage', c: .9, s: .75, w: .4, t: .05, f: .15),
   // Retro
   FDef('Retro', 'Retro', c: 1.1, s: .9, w: .35, t: .1, f: .1),
   FDef('70s', 'Retro', s: 1.2, w: .4, t: .15),
@@ -95,60 +192,76 @@ const List<FDef> allFilters = [
   FDef('Matte', 'Film', c: .85, s: .9, f: .2),
   FDef('Portra', 'Film', b: .03, c: .95, s: .95, w: .12, f: .1),
   FDef('Cinestill', 'Film', c: 1.15, s: 1.1, w: -.25, t: -.05, f: .04),
+  FDef('Agfa', 'Film', c: 1.1, s: 1.15, w: .15, t: .1, f: .06),
+  FDef('Lomo', 'Film', b: -.03, c: 1.4, s: 1.4, w: .1, f: .05),
   // Romantic
   FDef('Romance', 'Romantic', b: .05, s: 1.1, w: .15, t: -.15),
   FDef('Blush', 'Romantic', b: .06, s: 1.05, w: .1, t: -.1),
   FDef('Love', 'Romantic', b: .04, s: 1.2, w: .2, t: -.2),
   FDef('Rose Gold', 'Romantic', b: .05, w: .3, t: -.12, f: .05),
+  FDef('Sweetheart', 'Romantic', b: .06, s: 1.15, w: .1, t: -.18),
   // Warm
   FDef('Warm', 'Warm', w: .35),
   FDef('Cozy', 'Warm', b: .03, s: 1.05, w: .5),
   FDef('Amber', 'Warm', c: 1.05, w: .6),
   FDef('Toasty', 'Warm', c: 1.05, s: 1.1, w: .4),
   FDef('Desert', 'Warm', c: 1.08, s: .9, w: .55),
+  FDef('Cinnamon', 'Warm', c: 1.05, s: .95, w: .45, f: .05),
   // Cool
   FDef('Cool', 'Cool', w: -.35),
   FDef('Ice', 'Cool', b: .03, s: .9, w: -.55),
   FDef('Moody Blue', 'Cool', b: -.04, c: 1.15, w: -.4),
   FDef('Arctic', 'Cool', b: .04, c: 1.05, w: -.6),
   FDef('Steel', 'Cool', c: 1.15, s: .6, w: -.3),
+  FDef('Frost', 'Cool', b: .05, s: .85, w: -.5, f: .05),
+  FDef('Mint', 'Cool', b: .04, w: -.2, t: .15),
   // Sunset
   FDef('Sunset', 'Sunset', c: 1.1, s: 1.3, w: .6, t: .15),
   FDef('Dusk', 'Sunset', b: -.05, s: 1.1, w: .4, t: .25),
   FDef('Afterglow', 'Sunset', b: -.03, s: 1.2, w: .5, t: .2, f: .04),
   FDef('Crimson', 'Sunset', c: 1.1, s: 1.4, w: .7, t: -.1),
+  FDef('Blood Orange', 'Sunset', c: 1.15, s: 1.4, w: .8, t: .05),
   // Golden Hour
   FDef('Golden Hour', 'Golden Hour', b: .04, c: 1.05, s: 1.25, w: .55),
   FDef('Honey', 'Golden Hour', s: 1.15, w: .45, f: .05),
   FDef('Sunbeam', 'Golden Hour', b: .05, s: 1.3, w: .5),
   FDef('Marigold', 'Golden Hour', s: 1.35, w: .6, t: .1),
+  FDef('Amber Hour', 'Golden Hour', b: .02, s: 1.2, w: .5, f: .04),
   // Night
   FDef('Night', 'Night', b: -.1, c: 1.2, s: .9, w: -.3),
   FDef('Neon Night', 'Night', b: -.06, c: 1.3, s: 1.5, w: -.2, t: .2),
   FDef('City Lights', 'Night', b: -.05, c: 1.25, s: 1.3, w: -.15),
   FDef('Moonlight', 'Night', b: -.08, c: 1.1, s: .8, w: -.45),
+  FDef('Midnight', 'Night', b: -.12, c: 1.15, s: .85, w: -.5),
   // Wedding
   FDef('Wedding', 'Wedding', b: .08, c: .9, s: .9, w: .1, f: .05),
   FDef('Bridal', 'Wedding', b: .1, c: .88, s: .85, w: .08),
   FDef('Ivory', 'Wedding', b: .08, s: .8, w: .2, f: .05),
+  FDef('Lace', 'Wedding', b: .09, c: .85, s: .75, f: .08),
   // Fashion
   FDef('Fashion', 'Fashion', b: .02, c: 1.2, s: .85),
   FDef('Editorial', 'Fashion', c: 1.25, s: .75),
   FDef('Runway', 'Fashion', b: -.02, c: 1.3, s: .9, w: -.05),
+  FDef('Vogue', 'Fashion', b: .02, c: 1.3, s: .8, w: -.03),
   // Artistic
   FDef('Artistic', 'Artistic', c: 1.3, s: 1.4, t: .1, f: .1),
   FDef('Pastel', 'Artistic', b: .08, c: .8, s: 1.2, f: .1),
   FDef('Poster', 'Artistic', c: 1.5, s: 1.5),
+  FDef('Comic', 'Artistic', c: 1.6, s: 1.6),
+  FDef('Watercolor', 'Artistic', b: .06, c: .75, s: 1.1, f: .15),
   // Black & White
   FDef('B&W', 'Black & White', s: 0),
   FDef('Noir', 'Black & White', b: -.05, c: 1.4, s: 0),
   FDef('Silver', 'Black & White', b: .05, c: .9, s: 0, f: .1),
   FDef('High Key', 'Black & White', b: .12, c: 1.05, s: 0),
   FDef('Grain Mono', 'Black & White', c: 1.25, s: 0, f: .08),
+  FDef('Charcoal', 'Black & White', b: -.1, c: 1.5, s: 0),
+  FDef('Soft Mono', 'Black & White', b: .05, c: .85, s: 0, f: .05),
   // Dreamy
   FDef('Dreamy', 'Dreamy', b: .08, c: .85, s: 1.1, w: .1, f: .1),
   FDef('Cloud', 'Dreamy', b: .1, c: .8, s: .95, f: .12),
   FDef('Haze', 'Dreamy', b: .06, c: .78, w: .08, f: .18),
+  FDef('Fairy', 'Dreamy', b: .08, c: .8, s: 1.1, w: .05, t: -.1, f: .12),
   // Soft Glow
   FDef('Soft Glow', 'Soft Glow', b: .1, c: .88, s: 1.05, w: .08, f: .06),
   // Colorful
@@ -157,19 +270,27 @@ const List<FDef> allFilters = [
   FDef('Candy', 'Colorful', b: .05, s: 1.4, t: -.15),
   FDef('Rainbow', 'Colorful', c: 1.1, s: 2.0),
   FDef('Tropical', 'Colorful', s: 1.6, w: .1, t: .1),
+  FDef('Fiesta', 'Colorful', c: 1.1, s: 1.7, w: .15),
+  FDef('Jelly', 'Colorful', b: .05, s: 1.5, t: -.1),
   // Travel
   FDef('Travel', 'Travel', c: 1.1, s: 1.2, w: .1),
   FDef('Explorer', 'Travel', c: 1.15, s: 1.15, w: .15, f: .04),
   FDef('Coastal', 'Travel', b: .02, c: 1.05, s: 1.2, w: -.2),
+  FDef('Roadtrip', 'Travel', c: 1.12, s: 1.1, w: .2, f: .06),
+  FDef('Alpine', 'Travel', c: 1.1, s: 1.15, w: -.15),
   // Nature
   FDef('Forest', 'Nature', c: 1.1, s: 1.25, w: -.1, t: .2),
   FDef('Meadow', 'Nature', b: .02, s: 1.3, w: .05, t: .15),
   FDef('Autumn', 'Nature', s: 1.3, w: .45, t: .05),
+  FDef('Spring', 'Nature', b: .03, s: 1.25, w: -.05, t: .12),
+  FDef('Moss', 'Nature', b: -.02, c: 1.05, s: 1.1, w: .05, t: .2),
   // Social Media
   FDef('Insta', 'Social Media', c: 1.1, s: 1.2, w: .15, f: .05),
   FDef('Trendy', 'Social Media', b: .04, c: 1.05, s: 1.3, w: .1),
   FDef('Clean Feed', 'Social Media', b: .03, c: 1.08, s: 1.1),
   FDef('Story', 'Social Media', c: 1.15, s: 1.3, w: .1, f: .03),
+  FDef('Glow Up', 'Social Media', b: .06, c: 1.05, s: 1.2, w: .1),
+  FDef('Aesthetic', 'Social Media', c: .95, s: .9, w: .12, f: .1),
 ];
 
 List<double> buildMatrix(FDef d, double k, [double bAdd = 0, double wAdd = 0]) {
@@ -189,6 +310,14 @@ List<double> buildMatrix(FDef d, double k, [double bAdd = 0, double wAdd = 0]) {
     0, 0, 0, 1, 0,
   ];
 }
+
+const Map<String, double> cropRatios = {
+  '1:1': 1.0,
+  '4:5': 0.8,
+  '3:4': 0.75,
+  '16:9': 16 / 9,
+  '9:16': 9 / 16,
+};
 
 // ---------- एन्हांस मोड (Remini जैसा बटन) ----------
 class EMode {
@@ -210,23 +339,44 @@ const List<EMode> modes = [
       FDef('x', 'x', c: 1.06, s: 1.05), .4, .15, .05, .15, 1, false),
   EMode('HD Upscale 2x', 'छोटी फ़ोटो को बड़ा और साफ़ करें',
       FDef('x', 'x'), 0, 0, 0, 0, 2, true),
+  EMode('Night Boost', 'अंधेरी फ़ोटो को रोशन और साफ़ करें',
+      FDef('x', 'x', b: .08, c: 1.1, s: 1.1), 0, 0, 0, 0, 2, false),
+  EMode('Scan Document', 'कागज़ जैसा साफ़ स्कैन (सफ़ेद-काला)',
+      FDef('x', 'x', b: .08, c: 1.7, s: 0), 0, 0, 0, 0, 2, false),
   EMode('Auto Fix', 'रंग और रोशनी सुधारें',
       FDef('x', 'x', b: .03, c: 1.1, s: 1.15), 0, 0, 0, .1, 1, false),
 ];
 
-Map<String, dynamic> enhanceJob(String path, EMode m) => {
+Map<String, dynamic> baseJob(String path) => {
       'path': path,
+      'matrix': buildMatrix(allFilters[0], 1),
+      'smooth': 0.0,
+      'bright': 0.0,
+      'tone': 0.0,
+      'glow': 0.0,
+      'stamp': false,
+      'text': '',
+      'clean': 0,
+      'cap': 4000,
+      'up': false,
+      'auto': false,
+      'rot': 0,
+      'flip': false,
+      'crop': '',
+      'over': '',
+      'extra': <String>[],
+    };
+
+Map<String, dynamic> enhanceJob(String path, EMode m) => {
+      ...baseJob(path),
       'matrix': buildMatrix(m.d, 1),
       'smooth': m.smooth,
       'bright': m.bright,
       'tone': m.tone,
       'glow': m.glow,
-      'square': false,
-      'stamp': false,
-      'text': '',
       'clean': m.clean,
-      'cap': 4000,
       'up': m.up,
+      'auto': true,
     };
 
 // ---------- साझा स्टेट ----------
@@ -239,6 +389,7 @@ class AppState extends ChangeNotifier {
   final Set<String> fav = {};
   final List<String> recent = [];
   bool grid = false, square = false, stamp = false, burst = false, best = true;
+  bool steady = true, autoTone = true, keepOrig = false;
   int timer = 0;
   int clean = 1; // 0 बंद, 1 हल्का, 2 तेज़
   int cap = 3000; // फ़ोटो प्रोसेसिंग साइज़ (0 = असली साइज़)
@@ -249,7 +400,13 @@ class AppState extends ChangeNotifier {
   double bv(String k) => on[k]! ? beauty[k]! / 100 : 0.0;
   bool get beautyOn => ['smooth', 'bright', 'tone', 'glow'].any((k) => bv(k) > 0);
   bool needs(double zoom) =>
-      filter != 'Original' || square || stamp || beautyOn || clean > 0 || zoom > 2;
+      filter != 'Original' ||
+      square ||
+      stamp ||
+      beautyOn ||
+      clean > 0 ||
+      autoTone ||
+      zoom > 2;
   List<double> previewMatrix() =>
       buildMatrix(def, intensity, bv('bright') * 0.06, bv('tone') * 0.15);
 
@@ -283,18 +440,18 @@ class AppState extends ChangeNotifier {
   }
 
   Map<String, dynamic> job(String path, double zoom) => {
-        'path': path,
+        ...baseJob(path),
         'matrix': buildMatrix(def, intensity),
         'smooth': bv('smooth'),
         'bright': bv('bright'),
         'tone': bv('tone'),
         'glow': bv('glow'),
-        'square': square,
+        'crop': square ? '1:1' : '',
         'stamp': stamp,
         'text': stampText(),
         'clean': zoom > 2 ? math.max(clean, 2) : clean,
         'cap': cap,
-        'up': false,
+        'auto': autoTone,
       };
 }
 
@@ -317,7 +474,7 @@ File? lastPhoto() {
   return l.isEmpty ? null : l.first;
 }
 
-// ---------- सबसे साफ़ फ़ोटो चुनने का स्कोर (हाथ हिलने से धुंधली फ़ोटो हटाने के लिए) ----------
+// ---------- सबसे साफ़ फ़ोटो चुनने का स्कोर ----------
 List<double> sharpScores(List<String> paths) {
   final out = <double>[];
   for (final p in paths) {
@@ -337,6 +494,42 @@ List<double> sharpScores(List<String> paths) {
   return out;
 }
 
+// ---------- नाइट मोड: कई फ़्रेम का औसत (नॉइज़ घटता है) ----------
+img.Image stackFrames(img.Image base, List<String> paths) {
+  final w = base.width, h = base.height;
+  final acc = Uint16List(w * h * 3);
+  int n = 1;
+  int i = 0;
+  for (final p in base) {
+    acc[i] = p.r.toInt();
+    acc[i + 1] = p.g.toInt();
+    acc[i + 2] = p.b.toInt();
+    i += 3;
+  }
+  for (final path in paths) {
+    var f = img.decodeImage(File(path).readAsBytesSync());
+    if (f == null) continue;
+    f = img.bakeOrientation(f);
+    if (f.width != w || f.height != h) f = img.copyResize(f, width: w, height: h);
+    int j = 0;
+    for (final p in f) {
+      acc[j] += p.r.toInt();
+      acc[j + 1] += p.g.toInt();
+      acc[j + 2] += p.b.toInt();
+      j += 3;
+    }
+    n++;
+  }
+  int k = 0;
+  for (final p in base) {
+    p.r = acc[k] / n;
+    p.g = acc[k + 1] / n;
+    p.b = acc[k + 2] / n;
+    k += 3;
+  }
+  return base;
+}
+
 // ---------- फ़ोटो प्रोसेसिंग (अलग थ्रेड में) ----------
 Uint8List processPhoto(Map<String, dynamic> a) {
   var im = img.decodeImage(File(a['path'] as String).readAsBytesSync())!;
@@ -347,32 +540,87 @@ Uint8List processPhoto(Map<String, dynamic> a) {
         ? img.copyResize(im, width: cap, interpolation: img.Interpolation.cubic)
         : img.copyResize(im, height: cap, interpolation: img.Interpolation.cubic);
   }
+  final extra = (a['extra'] as List).cast<String>();
+  if (extra.isNotEmpty) im = stackFrames(im, extra);
   if (a['up'] == true && math.max(im.width, im.height) <= 2600) {
     im = img.copyResize(im,
         width: im.width * 2,
         height: im.height * 2,
         interpolation: img.Interpolation.cubic);
   }
-  if (a['square'] == true) {
-    final s = math.min(im.width, im.height);
-    im = img.copyCrop(im,
-        x: (im.width - s) ~/ 2, y: (im.height - s) ~/ 2, width: s, height: s);
+  final rot = a['rot'] as int;
+  if (rot != 0) im = img.copyRotate(im, angle: rot * 90);
+  if (a['flip'] == true) {
+    im = img.flip(im, direction: img.FlipDirection.horizontal);
   }
+  final crop = a['crop'] as String;
+  if (crop.isNotEmpty) {
+    final r = cropRatios[crop]!;
+    int cw = im.width, ch = im.height;
+    if (cw / ch > r) {
+      cw = (ch * r).round();
+    } else {
+      ch = (cw / r).round();
+    }
+    im = img.copyCrop(im,
+        x: (im.width - cw) ~/ 2, y: (im.height - ch) ~/ 2, width: cw, height: ch);
+  }
+
   final m = (a['matrix'] as List).cast<double>();
-  final smooth = a['smooth'] as double;
-  final bright = a['bright'] as double;
-  final tone = a['tone'] as double;
-  final glow = a['glow'] as double;
+  final smooth = (a['smooth'] as num).toDouble();
+  final bright = (a['bright'] as num).toDouble();
+  final tone = (a['tone'] as num).toDouble();
+  final glow = (a['glow'] as num).toDouble();
   final clean = a['clean'] as int;
 
-  // बारीक ब्लर: नॉइज़ हटाने और शार्प करने के लिए
+  // ऑटो टोन: रोशनी का दायरा फैलाना, अंधेरी फ़ोटो हल्की उठाना
+  Uint8List? lut;
+  if (a['auto'] == true) {
+    final th = img.copyResize(im, width: 160);
+    final hist = List<int>.filled(256, 0);
+    double sum = 0;
+    for (final p in th) {
+      final l = ci(0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b);
+      hist[l]++;
+      sum += l;
+    }
+    final total = th.width * th.height;
+    int lo = 0, hi = 255, cum = 0;
+    for (int i = 0; i < 256; i++) {
+      cum += hist[i];
+      if (cum >= total * 0.005) {
+        lo = i;
+        break;
+      }
+    }
+    cum = 0;
+    for (int i = 0; i < 256; i++) {
+      cum += hist[i];
+      if (cum >= total * 0.995) {
+        hi = i;
+        break;
+      }
+    }
+    if (hi - lo < 60) {
+      lo = 0;
+      hi = 255;
+    }
+    final mean = sum / total;
+    final gamma = mean < 95 ? 0.82 : (mean > 170 ? 1.1 : 1.0);
+    lut = Uint8List(256);
+    for (int i = 0; i < 256; i++) {
+      var v = ((i - lo) / (hi - lo)).clamp(0.0, 1.0).toDouble();
+      v = math.pow(v, gamma).toDouble();
+      lut[i] = ci(i * 0.4 + v * 255 * 0.6);
+    }
+  }
+
   img.Image? bf;
   if (clean > 0) {
     final small = img.copyResize(im, width: im.width ~/ 2, height: im.height ~/ 2);
     bf = img.copyResize(img.gaussianBlur(small, radius: 2),
         width: im.width, height: im.height);
   }
-  // गहरा ब्लर: त्वचा नरम करने और ग्लो के लिए
   img.Image? bs;
   if (smooth > 0 || glow > 0) {
     final small = img.copyResize(im, width: math.max(64, im.width ~/ 4));
@@ -401,6 +649,11 @@ Uint8List processPhoto(Map<String, dynamic> a) {
         g += dg * sh;
         b += db * sh;
       }
+    }
+    if (lut != null) {
+      r = lut[ci(r)].toDouble();
+      g = lut[ci(g)].toDouble();
+      b = lut[ci(b)].toDouble();
     }
 
     final skin = r > 95 && g > 40 && b > 20 && r > g && r > b && (r - g) > 15;
@@ -440,6 +693,14 @@ Uint8List processPhoto(Map<String, dynamic> a) {
         y: im.height - 90,
         color: img.ColorRgb8(255, 200, 0));
   }
+  final over = a['over'] as String;
+  if (over.isNotEmpty) {
+    img.drawString(im, over,
+        font: img.arial48,
+        x: 30,
+        y: im.height - 160,
+        color: img.ColorRgb8(255, 255, 255));
+  }
   return Uint8List.fromList(img.encodeJpg(im, quality: 96));
 }
 
@@ -455,13 +716,21 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: tab, children: [
-        CameraTab(openGallery: () => setState(() => tab = 3)),
-        const BeautyTab(),
-        const FiltersTab(),
-        const GalleryTab(),
-        const SettingsTab(),
-      ]),
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              colors: [Color(0xFF0A1128), Color(0xFF060A18)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter),
+        ),
+        child: IndexedStack(index: tab, children: [
+          CameraTab(openGallery: () => setState(() => tab = 3)),
+          const BeautyTab(),
+          const FiltersTab(),
+          const GalleryTab(),
+          const SettingsTab(),
+        ]),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         backgroundColor: panel,
@@ -494,21 +763,41 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
   ResolutionPreset res = app.res;
   double zoom = 1, minZ = 1, maxZ = 1, baseZoom = 1;
   double exp = 0, minE = 0, maxE = 0;
-  bool rec = false, video = false, busy = false;
+  int mode = 0; // 0 फ़ोटो, 1 नाइट, 2 वीडियो
+  bool rec = false, busy = false;
   int count = 0;
   FlashMode flash = FlashMode.off;
   Offset? focusPt;
+
+  StreamSubscription<AccelerometerEvent>? sub;
+  double motion = 0, px = 0, py = 0, pz = 0, tilt = 0;
+  int tick = 0;
+  bool get isSteady => motion < 0.3;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     app.addListener(onApp);
+    try {
+      sub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
+          .listen((e) {
+        final d = (e.x - px).abs() + (e.y - py).abs() + (e.z - pz).abs();
+        px = e.x;
+        py = e.y;
+        pz = e.z;
+        motion = motion * 0.8 + d * 0.2;
+        tilt = math.atan2(e.x, e.y);
+        tick++;
+        if (mounted && tick % 5 == 0) setState(() {});
+      }, onError: (_) {});
+    } catch (_) {}
     start();
   }
 
   @override
   void dispose() {
+    sub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     app.removeListener(onApp);
     c?.dispose();
@@ -565,12 +854,30 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
   }
 
-  Future<void> saveShot(String path, double z) async {
+  Future<void> waitSteady() async {
+    if (!app.steady) return;
+    for (int i = 0; i < 15 && motion > 0.3; i++) {
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> saveShot(String path, double z,
+      {List<String> extra = const []}) async {
     final dst = '${store.path}/p_${DateTime.now().microsecondsSinceEpoch}.jpg';
-    if (!app.needs(z)) {
+    if (app.keepOrig) {
+      try {
+        await Gal.putImage(path);
+      } catch (_) {}
+    }
+    if (extra.isEmpty && !app.needs(z)) {
       await File(path).copy(dst);
     } else {
-      final out = await compute(processPhoto, app.job(path, z));
+      final job = app.job(path, z);
+      if (extra.isNotEmpty) {
+        job['extra'] = extra;
+        job['clean'] = 2;
+      }
+      final out = await compute(processPhoto, job);
       await File(dst).writeAsBytes(out);
     }
     await Gal.putImage(dst);
@@ -580,6 +887,7 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
   Future<void> shoot() async {
     if (busy || c == null) return;
     busy = true;
+    setState(() {});
     for (int i = app.timer; i > 0; i--) {
       setState(() => count = i);
       await Future.delayed(const Duration(seconds: 1));
@@ -591,7 +899,18 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
         await c!.setFocusMode(FocusMode.auto);
       } catch (_) {}
       await Future.delayed(const Duration(milliseconds: 200));
-      if (app.burst) {
+      await waitSteady();
+      if (mode == 1) {
+        msg('फ़ोन स्थिर रखें, 4 फ़ोटो ली जा रही हैं...');
+        final paths = <String>[];
+        for (int i = 0; i < 4; i++) {
+          final f = await c!.takePicture();
+          paths.add(f.path);
+          await Future.delayed(const Duration(milliseconds: 150));
+        }
+        await saveShot(paths.first, z, extra: paths.sublist(1));
+        msg('नाइट फ़ोटो सेव हो गई');
+      } else if (app.burst) {
         for (int i = 0; i < 5; i++) {
           final f = await c!.takePicture();
           await saveShot(f.path, z);
@@ -623,6 +942,7 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
       msg('Error: $e');
     }
     busy = false;
+    if (mounted) setState(() {});
   }
 
   Future<void> toggleRec() async {
@@ -667,6 +987,18 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
     }
   }
 
+  Widget modeBtn(String t, int m) => GestureDetector(
+        onTap: rec ? null : () => setState(() => mode = m),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
+          child: Text(t,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: mode == m ? gold : Colors.white54)),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final cc = c;
@@ -675,6 +1007,7 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
           color: Colors.black,
           child: Center(child: CircularProgressIndicator()));
     }
+    final video = mode == 2;
     return ColoredBox(
       color: Colors.black,
       child: SafeArea(
@@ -697,7 +1030,10 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
                   app.grid = !app.grid;
                   app.ping();
                 }),
-            Text(app.filter, style: const TextStyle(color: gold)),
+            Icon(Icons.circle,
+                size: 12, color: isSteady ? Colors.greenAccent : Colors.orange),
+            Text(rec ? 'REC' : app.filter,
+                style: TextStyle(color: rec ? Colors.red : gold)),
           ]),
           Expanded(
             child: Padding(
@@ -734,6 +1070,11 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
                             child: CustomPaint(
                                 size: Size(box.maxWidth, box.maxHeight),
                                 painter: GridPainter())),
+                      if (app.grid && tilt.abs() < 0.8)
+                        IgnorePointer(
+                            child: CustomPaint(
+                                size: Size(box.maxWidth, box.maxHeight),
+                                painter: LevelPainter(tilt))),
                       if (focusPt != null)
                         Positioned(
                           left: focusPt!.dx - 30,
@@ -748,12 +1089,24 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
+                      Positioned(
+                        top: 8,
+                        child: Text(
+                            '${zoom.toStringAsFixed(1)}x   ${isSteady ? 'स्थिर' : 'हिल रहा है'}',
+                            style: TextStyle(
+                                color: isSteady
+                                    ? Colors.greenAccent
+                                    : Colors.orangeAccent,
+                                fontSize: 12)),
+                      ),
                       if (count > 0)
                         Text('$count',
                             style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 96,
                                 fontWeight: FontWeight.bold)),
+                      if (busy && count == 0)
+                        const CircularProgressIndicator(color: gold),
                     ]),
                   );
                 }),
@@ -761,7 +1114,7 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
             ),
           ),
           Row(children: [
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             ...[0.5, 1.0, 2.0, 3.0, 5.0]
                 .where((z) => z >= minZ - 0.01 && z <= maxZ + 0.01)
                 .map((z) => GestureDetector(
@@ -770,23 +1123,19 @@ class _CameraTabState extends State<CameraTab> with WidgetsBindingObserver {
                         cc.setZoomLevel(z);
                       },
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
                         child: Text('${z}x',
                             style: TextStyle(
+                                fontSize: 13,
                                 color: (zoom - z).abs() < 0.15
                                     ? gold
                                     : Colors.white)),
                       ),
                     )),
             const Spacer(),
-            TextButton(
-                onPressed: rec ? null : () => setState(() => video = false),
-                child: Text('PHOTO',
-                    style: TextStyle(color: video ? Colors.white54 : gold))),
-            TextButton(
-                onPressed: rec ? null : () => setState(() => video = true),
-                child: Text('VIDEO',
-                    style: TextStyle(color: video ? gold : Colors.white54))),
+            modeBtn('PHOTO', 0),
+            modeBtn('NIGHT', 1),
+            modeBtn('VIDEO', 2),
           ]),
           Row(children: [
             const SizedBox(width: 12),
@@ -902,6 +1251,26 @@ class GridPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
+class LevelPainter extends CustomPainter {
+  final double tilt;
+  LevelPainter(this.tilt);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final ok = tilt.abs() < 0.035;
+    final p = Paint()
+      ..color = ok ? Colors.greenAccent : Colors.white70
+      ..strokeWidth = 2;
+    canvas.save();
+    canvas.translate(s.width / 2, s.height / 2);
+    canvas.rotate(-tilt);
+    canvas.drawLine(const Offset(-60, 0), const Offset(60, 0), p);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant LevelPainter old) => old.tilt != tilt;
+}
+
 // ---------- ब्यूटी स्टूडियो ----------
 class BeautyTab extends StatelessWidget {
   const BeautyTab({super.key});
@@ -926,12 +1295,11 @@ class BeautyTab extends StatelessWidget {
         builder: (_, __) {
           final f = lastPhoto();
           return ListView(padding: const EdgeInsets.all(12), children: [
-            const Text('Beauty Studio',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            Align(alignment: Alignment.centerLeft, child: gtitle('Beauty Studio')),
             const SizedBox(height: 8),
             if (f != null)
               ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
                 child: SizedBox(
                   height: 220,
                   width: double.infinity,
@@ -942,20 +1310,15 @@ class BeautyTab extends StatelessWidget {
                 ),
               )
             else
-              Container(
-                height: 90,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                    color: panel, borderRadius: BorderRadius.circular(12)),
-                child: const Text('पहले कैमरा से एक फ़ोटो खींचिए, फिर यहां प्रीव्यू दिखेगा'),
-              ),
+              glass(const Center(
+                  child: Text('पहले कैमरा से एक फ़ोटो खींचिए, फिर यहां प्रीव्यू दिखेगा'))),
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 6),
               child: Text(
                   'प्रीव्यू अंदाज़ा है। असली असर सेव होने वाली फ़ोटो में त्वचा के रंग वाले हिस्सों पर लगता है।',
                   style: TextStyle(fontSize: 12, color: Colors.white54)),
             ),
-            Wrap(spacing: 6, children: [
+            glass(Wrap(spacing: 6, children: [
               ...presets.entries.map((e) => ChoiceChip(
                     label: Text(e.key),
                     selected: app.preset == e.key,
@@ -968,68 +1331,71 @@ class BeautyTab extends StatelessWidget {
                     app.preset = 'Custom';
                     app.ping();
                   }),
-            ]),
-            ...names.entries.map((e) {
-              final k = e.key;
-              return Row(children: [
-                Switch(
-                    value: app.on[k]!,
-                    onChanged: (v) {
-                      app.on[k] = v;
-                      app.ping();
-                    }),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(e.value),
-                        Slider(
-                          value: app.beauty[k]!,
-                          min: 0,
-                          max: 100,
-                          divisions: 100,
-                          onChanged: (v) {
-                            app.beauty[k] = v;
-                            app.preset = 'Custom';
-                            app.ping();
-                          },
-                        ),
-                      ]),
+            ])),
+            glass(Column(children: [
+              ...names.entries.map((e) {
+                final k = e.key;
+                return Row(children: [
+                  Switch(
+                      value: app.on[k]!,
+                      onChanged: (v) {
+                        app.on[k] = v;
+                        app.ping();
+                      }),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(e.value),
+                          Slider(
+                            value: app.beauty[k]!,
+                            min: 0,
+                            max: 100,
+                            divisions: 100,
+                            onChanged: (v) {
+                              app.beauty[k] = v;
+                              app.preset = 'Custom';
+                              app.ping();
+                            },
+                          ),
+                        ]),
+                  ),
+                  SizedBox(
+                      width: 34,
+                      child: Text('${app.beauty[k]!.round()}',
+                          style: const TextStyle(color: gold))),
+                ]);
+              }),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reset'),
+                  onPressed: () => app.setPreset('Custom', [0, 0, 0, 0]),
                 ),
-                SizedBox(
-                    width: 34,
-                    child: Text('${app.beauty[k]!.round()}',
-                        style: const TextStyle(color: gold))),
-              ]);
-            }),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reset'),
-                onPressed: () => app.setPreset('Custom', [0, 0, 0, 0]),
               ),
-            ),
-            const Divider(),
-            const Text(
-                'ये चेहरा पहचानने (face detection) वाले अगले चरण में आएंगे। अभी इनके बटन जानबूझकर नहीं दिए, क्योंकि बिना असर के बटन नहीं रखने हैं:',
-                style: TextStyle(fontSize: 12, color: Colors.white54)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 4, children: [
-              'Blemish/Acne Removal',
-              'Eye Brightening',
-              'Teeth Whitening',
-              'Face Slimming',
-              'Lipstick/Makeup',
-              'Hair Color',
-              'Portrait Blur',
-            ]
-                .map((n) => Chip(
-                    label: Text(n,
-                        style: const TextStyle(
-                            color: Colors.white38, fontSize: 12)),
-                    backgroundColor: panel))
-                .toList()),
+            ])),
+            glass(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text(
+                  'ये चेहरा पहचानने (face detection) वाले अगले चरण में आएंगे। अभी इनके बटन जानबूझकर नहीं दिए, क्योंकि बिना असर के बटन नहीं रखने हैं:',
+                  style: TextStyle(fontSize: 12, color: Colors.white54)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                'Blemish/Acne Removal',
+                'Eye Brightening',
+                'Teeth Whitening',
+                'Face Slimming',
+                'Lipstick/Makeup',
+                'Hair Color',
+                'Portrait Blur',
+              ]
+                  .map((n) => Chip(
+                      label: Text(n,
+                          style: const TextStyle(
+                              color: Colors.white38, fontSize: 12)),
+                      backgroundColor: panel))
+                  .toList()),
+            ])),
           ]);
         },
       ),
@@ -1090,9 +1456,7 @@ class _FiltersTabState extends State<FiltersTab> {
               padding: const EdgeInsets.all(12),
               child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('Filters (${allFilters.length - 1})',
-                      style: const TextStyle(
-                          fontSize: 22, fontWeight: FontWeight.bold))),
+                  child: gtitle('Filters (${allFilters.length - 1})')),
             ),
             SizedBox(
               height: 44,
@@ -1133,7 +1497,7 @@ class _FiltersTabState extends State<FiltersTab> {
                             decoration: BoxDecoration(
                               border: Border.all(
                                   color: sel ? gold : Colors.transparent, width: 2),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Column(children: [
                               Expanded(
@@ -1258,24 +1622,27 @@ class Viewer extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       backgroundColor: panel,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('Enhance — असली फ़ोटो सुरक्षित रहेगी, नई कॉपी बनेगी'),
-            ),
-            ...modes.map((m) => ListTile(
-                  leading: const Icon(Icons.auto_awesome, color: gold),
-                  title: Text(m.name),
-                  subtitle: Text(m.desc),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    enhance(context, m);
-                  },
-                )),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('Enhance — असली फ़ोटो सुरक्षित रहेगी, नई कॉपी बनेगी'),
+              ),
+              ...modes.map((m) => ListTile(
+                    leading: const Icon(Icons.auto_awesome, color: gold),
+                    title: Text(m.name),
+                    subtitle: Text(m.desc),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      enhance(context, m);
+                    },
+                  )),
+            ],
+          ),
         ),
       ),
     );
@@ -1285,6 +1652,12 @@ class Viewer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(actions: [
+        IconButton(
+          icon: const Icon(Icons.tune),
+          tooltip: 'Edit',
+          onPressed: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => EditorPage(file: file))),
+        ),
         IconButton(
           icon: const Icon(Icons.info_outline),
           onPressed: () {
@@ -1319,6 +1692,169 @@ class Viewer extends StatelessWidget {
   }
 }
 
+// ---------- फ़ोटो एडिटर ----------
+class EditorPage extends StatefulWidget {
+  final File file;
+  const EditorPage({super.key, required this.file});
+  @override
+  State<EditorPage> createState() => _EditorPageState();
+}
+
+class _EditorPageState extends State<EditorPage> {
+  double bri = 0, con = 1, sat = 1, warm = 0;
+  int sharp = 0, rot = 0;
+  bool flip = false, orig = false, saving = false;
+  String crop = '';
+  final tc = TextEditingController();
+
+  @override
+  void dispose() {
+    tc.dispose();
+    super.dispose();
+  }
+
+  List<double> mat() =>
+      buildMatrix(FDef('e', 'e', b: bri, c: con, s: sat, w: warm), 1);
+
+  Widget preview() {
+    if (orig) {
+      return Center(child: Image.file(widget.file, cacheWidth: 1200));
+    }
+    Widget im = Image.file(widget.file, cacheWidth: 1200);
+    im = RotatedBox(quarterTurns: rot, child: im);
+    if (flip) im = Transform.flip(flipX: true, child: im);
+    im = ColorFiltered(colorFilter: ColorFilter.matrix(mat()), child: im);
+    final box = FittedBox(
+        fit: crop.isEmpty ? BoxFit.contain : BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: im);
+    if (crop.isEmpty) return box;
+    return Center(
+        child: AspectRatio(aspectRatio: cropRatios[crop]!, child: box));
+  }
+
+  Widget sl(String t, double v, double mn, double mx, void Function(double) f) =>
+      Row(children: [
+        SizedBox(width: 84, child: Text(t, style: const TextStyle(fontSize: 12))),
+        Expanded(
+            child: Slider(
+                value: v,
+                min: mn,
+                max: mx,
+                onChanged: (x) => setState(() => f(x)))),
+      ]);
+
+  Future<void> save() async {
+    setState(() => saving = true);
+    try {
+      final job = {
+        ...baseJob(widget.file.path),
+        'matrix': mat(),
+        'clean': sharp,
+        'rot': rot,
+        'flip': flip,
+        'crop': crop,
+        'over': tc.text,
+      };
+      final out = await compute(processPhoto, job);
+      final dst = '${store.path}/p_${DateTime.now().microsecondsSinceEpoch}.jpg';
+      await File(dst).writeAsBytes(out);
+      await Gal.putImage(dst);
+      galleryTick.value++;
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => saving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Edit Photo'),
+        actions: [
+          GestureDetector(
+            onTapDown: (_) => setState(() => orig = true),
+            onTapUp: (_) => setState(() => orig = false),
+            onTapCancel: () => setState(() => orig = false),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Center(child: Text('Before/After (दबाए रखें)')),
+            ),
+          ),
+          saving
+              ? const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2)))
+              : IconButton(icon: const Icon(Icons.check, color: gold), onPressed: save),
+        ],
+      ),
+      body: Column(children: [
+        Expanded(child: ClipRect(child: preview())),
+        SizedBox(
+          height: 300,
+          child: ListView(padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+            Row(children: [
+              IconButton(
+                  icon: const Icon(Icons.rotate_right),
+                  onPressed: () => setState(() => rot = (rot + 1) % 4)),
+              IconButton(
+                  icon: Icon(Icons.flip, color: flip ? gold : Colors.white),
+                  onPressed: () => setState(() => flip = !flip)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: SizedBox(
+                  height: 40,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final k in ['', '1:1', '4:5', '3:4', '16:9', '9:16'])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: ChoiceChip(
+                          label: Text(k.isEmpty ? 'Free' : k),
+                          selected: crop == k,
+                          onSelected: (_) => setState(() => crop = k),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ]),
+            sl('Brightness', bri, -0.3, 0.3, (x) => bri = x),
+            sl('Contrast', con, 0.7, 1.5, (x) => con = x),
+            sl('Saturation', sat, 0.0, 2.0, (x) => sat = x),
+            sl('Warmth', warm, -0.6, 0.6, (x) => warm = x),
+            Row(children: [
+              const SizedBox(width: 84, child: Text('Sharpness', style: TextStyle(fontSize: 12))),
+              for (final e in {0: 'Off', 1: 'Light', 2: 'Strong'}.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: ChoiceChip(
+                    label: Text(e.value),
+                    selected: sharp == e.key,
+                    onSelected: (_) => setState(() => sharp = e.key),
+                  ),
+                ),
+            ]),
+            TextField(
+              controller: tc,
+              decoration: const InputDecoration(
+                  hintText: 'फ़ोटो पर टेक्स्ट (सिर्फ़ अंग्रेज़ी)', isDense: true),
+            ),
+            const SizedBox(height: 12),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
 // ---------- सेटिंग्स ----------
 class SettingsTab extends StatelessWidget {
   const SettingsTab({super.key});
@@ -1335,75 +1871,94 @@ class SettingsTab extends StatelessWidget {
                 f(x);
                 app.ping();
               });
-          return ListView(children: [
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('Settings',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            ),
-            ListTile(
-              title: const Text('Resolution'),
-              trailing: DropdownButton<ResolutionPreset>(
-                value: app.res,
-                items: ResolutionPreset.values
-                    .map((r) => DropdownMenuItem(value: r, child: Text(r.name)))
-                    .toList(),
-                onChanged: (r) {
-                  app.res = r!;
-                  app.ping();
-                },
+          return ListView(padding: const EdgeInsets.all(12), children: [
+            Align(alignment: Alignment.centerLeft, child: gtitle('Settings')),
+            glass(Column(children: [
+              const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('फ़ोटो क्वालिटी',
+                      style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
+              ListTile(
+                title: const Text('Resolution'),
+                trailing: DropdownButton<ResolutionPreset>(
+                  value: app.res,
+                  items: ResolutionPreset.values
+                      .map((r) => DropdownMenuItem(value: r, child: Text(r.name)))
+                      .toList(),
+                  onChanged: (r) {
+                    app.res = r!;
+                    app.ping();
+                  },
+                ),
               ),
-            ),
-            ListTile(
-              title: const Text('Clean & Sharp (नॉइज़ हटाएं, साफ़ करें)'),
-              trailing: DropdownButton<int>(
-                value: app.clean,
-                items: const [
-                  DropdownMenuItem(value: 0, child: Text('Off')),
-                  DropdownMenuItem(value: 1, child: Text('Light')),
-                  DropdownMenuItem(value: 2, child: Text('Strong')),
-                ],
-                onChanged: (v) {
-                  app.clean = v!;
-                  app.ping();
-                },
+              ListTile(
+                title: const Text('Clean & Sharp'),
+                subtitle: const Text('नॉइज़ हटाएं, साफ़ करें'),
+                trailing: DropdownButton<int>(
+                  value: app.clean,
+                  items: const [
+                    DropdownMenuItem(value: 0, child: Text('Off')),
+                    DropdownMenuItem(value: 1, child: Text('Light')),
+                    DropdownMenuItem(value: 2, child: Text('Strong')),
+                  ],
+                  onChanged: (v) {
+                    app.clean = v!;
+                    app.ping();
+                  },
+                ),
               ),
-            ),
-            sw('Best Shot (3 में से सबसे साफ़ चुनें)', app.best, (v) => app.best = v),
-            ListTile(
-              title: const Text('Photo size (प्रोसेसिंग)'),
-              trailing: DropdownButton<int>(
-                value: app.cap,
-                items: const [
-                  DropdownMenuItem(value: 0, child: Text('Original')),
-                  DropdownMenuItem(value: 3000, child: Text('3000px')),
-                  DropdownMenuItem(value: 1600, child: Text('1600px तेज़')),
-                ],
-                onChanged: (v) {
-                  app.cap = v!;
-                  app.ping();
-                },
+              sw('Steady Shot (हाथ स्थिर होने तक रुकें)', app.steady,
+                  (v) => app.steady = v),
+              sw('Best Shot (3 में से सबसे साफ़ चुनें)', app.best,
+                  (v) => app.best = v),
+              sw('Auto Tone (रोशनी और रंग ख़ुद सुधारें)', app.autoTone,
+                  (v) => app.autoTone = v),
+              sw('असली फ़ोटो भी गैलरी में रखें', app.keepOrig,
+                  (v) => app.keepOrig = v),
+              ListTile(
+                title: const Text('Photo size (प्रोसेसिंग)'),
+                trailing: DropdownButton<int>(
+                  value: app.cap,
+                  items: const [
+                    DropdownMenuItem(value: 0, child: Text('Original')),
+                    DropdownMenuItem(value: 3000, child: Text('3000px')),
+                    DropdownMenuItem(value: 1600, child: Text('1600px तेज़')),
+                  ],
+                  onChanged: (v) {
+                    app.cap = v!;
+                    app.ping();
+                  },
+                ),
               ),
-            ),
-            sw('Grid Lines', app.grid, (v) => app.grid = v),
-            sw('फ़ोटो पर तारीख़ (Watermark)', app.stamp, (v) => app.stamp = v),
-            sw('1:1 चौकोर क्रॉप', app.square, (v) => app.square = v),
-            sw('Burst Mode (5 फ़ोटो)', app.burst, (v) => app.burst = v),
-            ListTile(
-              title: const Text('Timer'),
-              trailing: TextButton(
-                child: Text(app.timer == 0 ? 'Off' : '${app.timer}s'),
-                onPressed: () {
-                  app.timer = app.timer == 0 ? 3 : (app.timer == 3 ? 10 : 0);
-                  app.ping();
-                },
+            ])),
+            glass(Column(children: [
+              const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('कैमरा',
+                      style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
+              sw('Grid Lines + लेवल लाइन', app.grid, (v) => app.grid = v),
+              sw('फ़ोटो पर तारीख़ (Watermark)', app.stamp, (v) => app.stamp = v),
+              sw('1:1 चौकोर क्रॉप', app.square, (v) => app.square = v),
+              sw('Burst Mode (5 फ़ोटो)', app.burst, (v) => app.burst = v),
+              ListTile(
+                title: const Text('Timer'),
+                trailing: TextButton(
+                  child: Text(app.timer == 0 ? 'Off' : '${app.timer}s'),
+                  onPressed: () {
+                    app.timer = app.timer == 0 ? 3 : (app.timer == 3 ? 10 : 0);
+                    app.ping();
+                  },
+                ),
               ),
-            ),
-            const Divider(),
-            ListTile(title: Text('उपलब्ध कैमरे: ${cams.length}')),
-            ...cams.map((e) => ListTile(
-                dense: true,
-                title: Text('${e.lensDirection.name} कैमरा, सेंसर ${e.sensorOrientation}°'))),
+            ])),
+            glass(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('उपलब्ध कैमरे: ${cams.length}',
+                  style: const TextStyle(color: gold, fontWeight: FontWeight.bold)),
+              ...cams.map((e) => ListTile(
+                  dense: true,
+                  title: Text(
+                      '${e.lensDirection.name} कैमरा, सेंसर ${e.sensorOrientation}°'))),
+            ])),
           ]);
         },
       ),
