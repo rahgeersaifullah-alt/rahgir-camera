@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:video_player/video_player.dart';
+import 'lux.dart';
 
 const navy = Color(0xFF0A1128);
 const panel = Color(0xFF111C3D);
@@ -116,7 +117,7 @@ class _SplashState extends State<Splash> {
     Future.delayed(const Duration(milliseconds: 1600), () {
       if (!mounted) return;
       Navigator.pushReplacement(
-          context, MaterialPageRoute(builder: (_) => const Shell()));
+          context, MaterialPageRoute(builder: (_) => const LuxHome()));
     });
   }
 
@@ -833,7 +834,7 @@ Uint8List processPhoto(Map<String, dynamic> a) {
   return Uint8List.fromList(img.encodeJpg(im, quality: 96));
 }
 
-// ---------- मुख्य ढांचा: 5 सेक्शन ----------
+// ---------- पुराना 5-टैब ढांचा (अब LuxHome इस्तेमाल होता है) ----------
 class Shell extends StatefulWidget {
   const Shell({super.key});
   @override
@@ -886,7 +887,7 @@ class _ShellState extends State<Shell> {
   }
 }
 
-// ---------- कैमरा ----------
+// ---------- पुराना कैमरा टैब (सुरक्षित रखा गया) ----------
 class CameraTab extends StatefulWidget {
   final VoidCallback openGallery;
   const CameraTab({super.key, required this.openGallery});
