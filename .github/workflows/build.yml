@@ -11,9 +11,10 @@ jobs:
         with:
           channel: stable
       - run: flutter create --platforms=android --project-name rahgir_camera .
-      - run: sed -i 's/flutter\.minSdkVersion/24/' android/app/build.gradle*
       - run: sed -i '/<manifest/a <uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.RECORD_AUDIO"/>' android/app/src/main/AndroidManifest.xml
       - run: sed -i 's/android:label="[^"]*"/android:label="Rahgeer Camera"/' android/app/src/main/AndroidManifest.xml
+      - run: sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts || true
+      - run: sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/' android/app/build.gradle || true
       - run: flutter pub get
       - run: rm -f test/widget_test.dart
       - run: flutter analyze --no-fatal-infos
