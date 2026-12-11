@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import 'face.dart';
 import 'lux.dart';
 import 'main.dart';
 
@@ -157,6 +158,10 @@ class FxPreset {
 final fx = FxState();
 
 class FxState extends ChangeNotifier {
+  FxState() {
+    face.addListener(notifyListeners);
+  }
+
   FDef? color;
   String colorName = '';
   String skin = '', light = '', over = '';
@@ -170,7 +175,7 @@ class FxState extends ChangeNotifier {
   bool get needsPass =>
       skin.isNotEmpty || light.isNotEmpty || over.isNotEmpty || grain > 0;
   bool get hasOverlay => light.isNotEmpty || over.isNotEmpty;
-  bool get active => needsPass || color != null;
+  bool get active => needsPass || color != null || face.active;
 
   void touch(String key) {
     recent.remove(key);
@@ -366,9 +371,11 @@ img.Image buildSkinMask(img.Image small4, int w, int h) {
 
 // ---------- ایفیکٹس کی پراسیسنگ (محفوظ تصویر) ----------
 Future<Uint8List> fxPass(Uint8List bytes) async {
-  if (!fx.needsPass) return bytes;
+  var b = bytes;
+  if (face.active) b = await facePass(b);
+  if (!fx.needsPass) return b;
   return compute(processFx, {
-    'bytes': bytes,
+    'bytes': b,
     'skin': fx.skin,
     'skinAmt': fx.skinAmt,
     'light': fx.light,
@@ -837,13 +844,19 @@ class _EffectsStudioState extends State<EffectsStudio>
       appBar: AppBar(
         title: const Text('Effects Studio'),
         actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.face_retouching_natural, color: gold),
+            label: const Text('Face', style: TextStyle(color: gold)),
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => const FaceStudio())),
+          ),
           GestureDetector(
             onTapDown: (_) => setState(() => orig = true),
             onTapUp: (_) => setState(() => orig = false),
             onTapCancel: () => setState(() => orig = false),
             child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: Center(child: Text('Before/After (دبائے رکھیں)')),
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Center(child: Text('Before/After')),
             ),
           ),
           IconButton(icon: const Icon(Icons.refresh), onPressed: fx.reset),
