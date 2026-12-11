@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:gal/gal.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'face.dart';
+import 'fx.dart';
 import 'main.dart';
 
 // ---------- نئی اسکرین کی اضافی حالتیں ----------
@@ -36,7 +38,7 @@ FDef luxEff(FDef d, double k,
 List<double> luxPreview() {
   final k = lux.k;
   return buildMatrix(
-      luxEff(app.def, app.intensity,
+      luxEff(fxDef(), app.intensity,
           bAdd: app.bv('bright') * k * 0.06 + (lux.hdr ? 0.02 : 0.0),
           wAdd: app.bv('tone') * k * 0.15 + (lux.proOn ? lux.proW : 0.0),
           cMul: lux.proOn ? lux.proC : 1.0,
@@ -68,7 +70,7 @@ Map<String, dynamic> luxJob(String path, double z) {
   j['shadow'] = shadow;
   j['auto'] = app.autoTone || lux.hdr;
   j['matrix'] = buildMatrix(
-      luxEff(app.def, app.intensity,
+      luxEff(fxDef(), app.intensity,
           wAdd: lux.proOn ? lux.proW : 0.0,
           cMul: lux.proOn ? lux.proC : 1.0,
           sMul: lux.proOn ? lux.proS : 1.0),
@@ -84,13 +86,17 @@ bool luxNeeds(double z) =>
     lux.hdr ||
     lux.portrait ||
     lux.ratio.isNotEmpty ||
-    lux.proOn;
+    lux.proOn ||
+    fx.active ||
+    face.active;
 
 // ---------- تین زبانوں کے لیبل ----------
 const Map<String, List<String>> lt = {
   'gallery': ['Gallery', 'گیلری', 'गैलरी'],
   'aibeauty': ['AI Beauty', 'اے آئی بیوٹی', 'AI ब्यूटी'],
   'filters': ['Filters', 'فلٹرز', 'फ़िल्टर'],
+  'effects': ['Effects', 'ایفیکٹس', 'इफ़ेक्ट्स'],
+  'face': ['Face', 'چہرہ', 'चेहरा'],
   'portrait': ['Portrait', 'پورٹریٹ', 'पोर्ट्रेट'],
   'hdr': ['HDR', 'ایچ ڈی آر', 'HDR'],
   'focus': ['Focus', 'فوکس', 'फ़ोकस'],
@@ -239,6 +245,8 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     app.addListener(onApp);
     lux.addListener(onApp);
+    fx.addListener(onApp);
+    face.addListener(onApp);
     galleryTick.addListener(refreshThumb);
     try {
       sub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
@@ -263,6 +271,8 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     app.removeListener(onApp);
     lux.removeListener(onApp);
+    fx.removeListener(onApp);
+    face.removeListener(onApp);
     galleryTick.removeListener(refreshThumb);
     c?.dispose();
     super.dispose();
@@ -339,7 +349,8 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> saveJob(String raw, Map<String, dynamic> job, bool needs) async {
+  Future<void> saveJob(String raw, Map<String, dynamic> job, bool needs,
+      {bool useFx = true}) async {
     final dst = '${store.path}/p_${DateTime.now().microsecondsSinceEpoch}.jpg';
     if (app.keepOrig) {
       try {
@@ -349,8 +360,12 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     if (!needs) {
       await File(raw).copy(dst);
     } else {
-      final out = await compute(processPhoto, job);
-      await File(dst).writeAsBytes(out);
+      var bytes = await compute(processPhoto, job);
+      if (useFx) {
+        bytes = await facePass(bytes);
+        bytes = await fxPass(bytes);
+      }
+      await File(dst).writeAsBytes(bytes);
     }
     await Gal.putImage(dst);
     galleryTick.value++;
@@ -388,7 +403,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         final f = await c!.takePicture();
         msg(tx('busy'));
         final sm = modes.firstWhere((m) => m.name == 'Scan Document');
-        await saveJob(f.path, enhanceJob(f.path, sm), true);
+        await saveJob(f.path, enhanceJob(f.path, sm), true, useFx: false);
         msg(tx('saved'));
       } else if (mode == 1) {
         msg('فون سیدھا رکھیں، 4 تصویریں لی جا رہی ہیں...');
@@ -719,9 +734,9 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         onTap: f,
         onLongPress: hold,
         child: Container(
-          width: 56,
-          height: 58,
-          margin: const EdgeInsets.only(bottom: 6),
+          width: 54,
+          height: 48,
+          margin: const EdgeInsets.only(bottom: 3),
           decoration: BoxDecoration(
             color: on ? const Color(0xCC3A2E00) : const Color(0x99000000),
             borderRadius: BorderRadius.circular(14),
@@ -729,13 +744,13 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                 color: on ? gold : const Color(0x88FFC107), width: on ? 2 : 1),
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            leading ?? Icon(i, color: on ? gold : Colors.white, size: 24),
-            const SizedBox(height: 2),
+            leading ?? Icon(i, color: on ? gold : Colors.white, size: 20),
+            const SizedBox(height: 1),
             Text(label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 10, color: on ? gold : Colors.white)),
+                style: TextStyle(fontSize: 9.5, color: on ? gold : Colors.white)),
           ]),
         ),
       );
@@ -833,7 +848,10 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
           ...list.map((d) {
             final sel = app.filter == d.name;
             return GestureDetector(
-              onTap: () => app.pick(d.name),
+              onTap: () {
+                fx.setColor('');
+                app.pick(d.name);
+              },
               child: Container(
                 width: 62,
                 margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -1122,6 +1140,11 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                   colorFilter: ColorFilter.matrix(luxPreview()),
                   child: CameraPreview(cc),
                 ),
+                if (fx.hasOverlay)
+                  IgnorePointer(
+                      child: CustomPaint(
+                          painter: FxPainter(fx.light, fx.lightAmt, fx.over,
+                              fx.overAmt, fx.seed))),
                 if (app.grid) IgnorePointer(child: CustomPaint(painter: GridPainter())),
                 if (app.grid && tilt.abs() < 0.8)
                   IgnorePointer(child: CustomPaint(painter: LevelPainter(tilt))),
@@ -1174,7 +1197,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
       ),
       Positioned(
         left: 8,
-        top: 12,
+        top: 8,
         child: Column(children: [
           sideBtn(Icons.photo_library, ll('gallery'),
               () => openPage(context, tx('gallery'), const GalleryTab()),
@@ -1183,7 +1206,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                   : ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: Image.file(thumb!,
-                          width: 32, height: 24, fit: BoxFit.cover, cacheWidth: 100))),
+                          width: 30, height: 22, fit: BoxFit.cover, cacheWidth: 100))),
           sideBtn(Icons.auto_fix_high, ll('aibeauty'), () {
             lux.beautyMaster = !lux.beautyMaster;
             lux.ping();
@@ -1193,6 +1216,12 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               hold: () => openPage(context, tx('beauty'), const BeautyTab())),
           sideBtn(Icons.filter_vintage, ll('filters'),
               () => openPage(context, tx('filters'), const FiltersTab())),
+          sideBtn(Icons.auto_awesome_mosaic, ll('effects'),
+              () => openPage(context, 'Effects Studio', const EffectsStudio()),
+              on: fx.active),
+          sideBtn(Icons.face, ll('face'),
+              () => openPage(context, 'Face Studio', const FaceStudio()),
+              on: face.active),
           sideBtn(Icons.portrait, ll('portrait'), () {
             lux.portrait = !lux.portrait;
             lux.ping();
@@ -1235,11 +1264,27 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.face, color: gold),
+              title: const Text('Face Studio'),
+              onTap: () {
+                Navigator.pop(context);
+                openPage(context, 'Face Studio', const FaceStudio());
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.auto_awesome, color: gold),
               title: Text(tx('filters')),
               onTap: () {
                 Navigator.pop(context);
                 openPage(context, tx('filters'), const FiltersTab());
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_mosaic, color: gold),
+              title: const Text('Effects Studio'),
+              onTap: () {
+                Navigator.pop(context);
+                openPage(context, 'Effects Studio', const EffectsStudio());
               },
             ),
             ListTile(
