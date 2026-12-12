@@ -8,6 +8,7 @@ import 'package:gal/gal.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'face.dart';
 import 'fx.dart';
+import 'looks.dart';
 import 'main.dart';
 
 // ---------- نئی اسکرین کی اضافی حالتیں ----------
@@ -37,8 +38,10 @@ FDef luxEff(FDef d, double k,
 
 List<double> luxPreview() {
   final k = lux.k;
+  final FDef d = look.active ? look.cur!.approx : fxDef();
+  final double ik = look.active ? look.amt : app.intensity;
   return buildMatrix(
-      luxEff(fxDef(), app.intensity,
+      luxEff(d, ik,
           bAdd: app.bv('bright') * k * 0.06 + (lux.hdr ? 0.02 : 0.0),
           wAdd: app.bv('tone') * k * 0.15 + (lux.proOn ? lux.proW : 0.0),
           cMul: lux.proOn ? lux.proC : 1.0,
@@ -69,8 +72,10 @@ Map<String, dynamic> luxJob(String path, double z) {
   j['even'] = even;
   j['shadow'] = shadow;
   j['auto'] = app.autoTone || lux.hdr;
+  // Look فعال ہو تو پرانا فلٹر میٹرکس نہیں لگتا (Look بعد میں لگتا ہے)
+  final FDef d = look.active ? allFilters[0] : fxDef();
   j['matrix'] = buildMatrix(
-      luxEff(fxDef(), app.intensity,
+      luxEff(d, app.intensity,
           wAdd: lux.proOn ? lux.proW : 0.0,
           cMul: lux.proOn ? lux.proC : 1.0,
           sMul: lux.proOn ? lux.proS : 1.0),
@@ -88,13 +93,15 @@ bool luxNeeds(double z) =>
     lux.ratio.isNotEmpty ||
     lux.proOn ||
     fx.active ||
-    face.active;
+    face.active ||
+    look.active;
 
 // ---------- تین زبانوں کے لیبل ----------
 const Map<String, List<String>> lt = {
   'gallery': ['Gallery', 'گیلری', 'गैलरी'],
   'aibeauty': ['AI Beauty', 'اے آئی بیوٹی', 'AI ब्यूटी'],
   'filters': ['Filters', 'فلٹرز', 'फ़िल्टर'],
+  'looks': ['Looks', 'لُکس', 'लुक्स'],
   'effects': ['Effects', 'ایفیکٹس', 'इफ़ेक्ट्स'],
   'face': ['Face', 'چہرہ', 'चेहरा'],
   'portrait': ['Portrait', 'پورٹریٹ', 'पोर्ट्रेट'],
@@ -233,6 +240,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
   FlashMode flash = FlashMode.off;
   Offset? focusPt;
   File? thumb;
+  String lastFilter = app.filter;
 
   StreamSubscription<AccelerometerEvent>? sub;
   double motion = 0, px = 0, py = 0, pz = 0, tilt = 0;
@@ -247,6 +255,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     lux.addListener(onApp);
     fx.addListener(onApp);
     face.addListener(onApp);
+    look.addListener(onApp);
     galleryTick.addListener(refreshThumb);
     try {
       sub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
@@ -273,6 +282,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     lux.removeListener(onApp);
     fx.removeListener(onApp);
     face.removeListener(onApp);
+    look.removeListener(onApp);
     galleryTick.removeListener(refreshThumb);
     c?.dispose();
     super.dispose();
@@ -280,11 +290,16 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
 
   void refreshThumb() {
     thumb = lastPhoto();
+    ensureLookThumbs(thumb);
     if (mounted) setState(() {});
   }
 
   void onApp() {
     if (!mounted) return;
+    if (app.filter != lastFilter) {
+      lastFilter = app.filter;
+      if (app.filter != 'Original' && look.active) look.name = '';
+    }
     if (app.res != res) {
       res = app.res;
       start();
@@ -363,6 +378,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
       var bytes = await compute(processPhoto, job);
       if (useFx) {
         bytes = await facePass(bytes);
+        bytes = await lookPass(bytes);
         bytes = await fxPass(bytes);
       }
       await File(dst).writeAsBytes(bytes);
@@ -812,94 +828,81 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     );
   }
 
-  Widget sampleW() {
-    final f = thumb;
-    if (f != null) return Image.file(f, fit: BoxFit.cover, cacheWidth: 120);
-    return const DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF64B5F6), Color(0xFF81C784), Color(0xFFFFD54F)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-    );
-  }
-
-  Widget filterStrip() {
-    const names = [
-      'Original', 'Natural', 'Vivid', 'Vintage', 'B&W', 'Warm', 'Cool',
-      'Crystal', 'Soft Skin', 'Cine Teal', 'Golden Hour', 'Sunset'
-    ];
-    final list =
-        names.map((n) => allFilters.firstWhere((d) => d.name == n)).toList();
+  // ---------- Looks کی پٹی (اصلی تھمب نیل) ----------
+  Widget looksStrip() {
+    final names = ['Original', ...lookDefs.map((e) => e.name)];
     return Container(
-      height: 80,
+      height: 86,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-            colors: [Color(0x00000000), Color(0xCC000000)],
+            colors: [Color(0x00000000), Color(0xDD000000)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter),
       ),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        children: [
-          ...list.map((d) {
-            final sel = app.filter == d.name;
-            return GestureDetector(
-              onTap: () {
-                fx.setColor('');
-                app.pick(d.name);
-              },
+      child: ValueListenableBuilder<int>(
+        valueListenable: lookThumbTick,
+        builder: (_, __, ___) => ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          children: [
+            ...names.map((n) {
+              final sel = (n == 'Original' && !look.active) || look.name == n;
+              final tb = lookThumbs[n];
+              return GestureDetector(
+                onTap: () {
+                  fx.setColor('');
+                  look.setName(n == 'Original' ? '' : n);
+                },
+                child: Container(
+                  width: 62,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: sel ? gold : const Color(0x66FFC107),
+                        width: sel ? 2.5 : 1),
+                  ),
+                  child: Stack(fit: StackFit.expand, children: [
+                    tb == null
+                        ? const ColoredBox(color: panel)
+                        : Image.memory(tb, fit: BoxFit.cover, gaplessPlayback: true),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        color: const Color(0xAA000000),
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(n,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 9.5, color: Colors.white)),
+                      ),
+                    ),
+                  ]),
+                ),
+              );
+            }),
+            GestureDetector(
+              onTap: () => openPage(context, 'Looks Studio', const LooksStudio()),
               child: Container(
                 width: 62,
                 margin: const EdgeInsets.symmetric(horizontal: 3),
-                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
+                  color: const Color(0x99000000),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: sel ? gold : const Color(0x66FFC107),
-                      width: sel ? 2.5 : 1),
+                  border: Border.all(color: gold),
                 ),
-                child: Stack(fit: StackFit.expand, children: [
-                  ColorFiltered(
-                      colorFilter: ColorFilter.matrix(buildMatrix(d, 1)),
-                      child: sampleW()),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: Container(
-                      color: const Color(0xAA000000),
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Text(d.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 10, color: Colors.white)),
-                    ),
-                  ),
-                ]),
+                child: const Center(
+                    child: Text('All\nLooks',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 12))),
               ),
-            );
-          }),
-          GestureDetector(
-            onTap: () => openPage(context, tx('filters'), const FiltersTab()),
-            child: Container(
-              width: 62,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              decoration: BoxDecoration(
-                color: const Color(0x99000000),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: gold),
-              ),
-              child: const Center(
-                  child: Text('All\n138', textAlign: TextAlign.center,
-                      style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1140,6 +1143,10 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                   colorFilter: ColorFilter.matrix(luxPreview()),
                   child: CameraPreview(cc),
                 ),
+                if (look.active && look.cur!.vig > 0)
+                  IgnorePointer(
+                      child: CustomPaint(
+                          painter: VigPainter(look.cur!.vig * look.amt))),
                 if (fx.hasOverlay)
                   IgnorePointer(
                       child: CustomPaint(
@@ -1172,7 +1179,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                   right: 0,
                   child: Center(
                     child: Text(
-                        '${zoom.toStringAsFixed(1)}x   ${isSteady ? tx('steady') : tx('shaky')}${rec ? '   ● REC' : ''}',
+                        '${zoom.toStringAsFixed(1)}x   ${isSteady ? tx('steady') : tx('shaky')}${rec ? '   ● REC' : ''}${look.active ? '   ✦ ${look.name}' : ''}',
                         style: TextStyle(
                             fontSize: 12,
                             color: rec
@@ -1214,8 +1221,10 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
           },
               on: lux.beautyMaster,
               hold: () => openPage(context, tx('beauty'), const BeautyTab())),
-          sideBtn(Icons.filter_vintage, ll('filters'),
-              () => openPage(context, tx('filters'), const FiltersTab())),
+          sideBtn(Icons.filter_vintage, ll('looks'),
+              () => openPage(context, 'Looks Studio', const LooksStudio()),
+              on: look.active,
+              hold: () => openPage(context, tx('filters'), const FiltersTab())),
           sideBtn(Icons.auto_awesome_mosaic, ll('effects'),
               () => openPage(context, 'Effects Studio', const EffectsStudio()),
               on: fx.active),
@@ -1245,7 +1254,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               on: lux.afLock),
         ]),
       ),
-      Positioned(left: 0, right: 0, bottom: 0, child: filterStrip()),
+      Positioned(left: 0, right: 0, bottom: 0, child: looksStrip()),
     ]);
   }
 
@@ -1255,6 +1264,14 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
           child: ListView(children: [
             Padding(
                 padding: const EdgeInsets.all(16), child: gtitle('Rahgeer Camera')),
+            ListTile(
+              leading: const Icon(Icons.filter_vintage, color: gold),
+              title: const Text('Looks Studio'),
+              onTap: () {
+                Navigator.pop(context);
+                openPage(context, 'Looks Studio', const LooksStudio());
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.face_retouching_natural, color: gold),
               title: Text(tx('beauty')),
@@ -1273,10 +1290,10 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
             ),
             ListTile(
               leading: const Icon(Icons.auto_awesome, color: gold),
-              title: Text(tx('filters')),
+              title: const Text('Classic Filters'),
               onTap: () {
                 Navigator.pop(context);
-                openPage(context, tx('filters'), const FiltersTab());
+                openPage(context, 'Classic Filters', const FiltersTab());
               },
             ),
             ListTile(
