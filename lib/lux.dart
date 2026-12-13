@@ -8,6 +8,7 @@ import 'package:gal/gal.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'face.dart';
 import 'fx.dart';
+import 'glow.dart';
 import 'looks.dart';
 import 'main.dart';
 
@@ -72,7 +73,6 @@ Map<String, dynamic> luxJob(String path, double z) {
   j['even'] = even;
   j['shadow'] = shadow;
   j['auto'] = app.autoTone || lux.hdr;
-  // Look فعال ہو تو پرانا فلٹر میٹرکس نہیں لگتا (Look بعد میں لگتا ہے)
   final FDef d = look.active ? allFilters[0] : fxDef();
   j['matrix'] = buildMatrix(
       luxEff(d, app.intensity,
@@ -101,6 +101,7 @@ const Map<String, List<String>> lt = {
   'gallery': ['Gallery', 'گیلری', 'गैलरी'],
   'aibeauty': ['AI Beauty', 'اے آئی بیوٹی', 'AI ब्यूटी'],
   'filters': ['Filters', 'فلٹرز', 'फ़िल्टर'],
+  'glow': ['Glow', 'گلو', 'ग्लो'],
   'looks': ['Looks', 'لُکس', 'लुक्स'],
   'effects': ['Effects', 'ایفیکٹس', 'इफ़ेक्ट्स'],
   'face': ['Face', 'چہرہ', 'चेहरा'],
@@ -290,7 +291,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
 
   void refreshThumb() {
     thumb = lastPhoto();
-    ensureLookThumbs(thumb);
+    ensureGlowThumbs(thumb);
     if (mounted) setState(() {});
   }
 
@@ -828,85 +829,6 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     );
   }
 
-  // ---------- Looks کی پٹی (اصلی تھمب نیل) ----------
-  Widget looksStrip() {
-    final names = ['Original', ...lookDefs.map((e) => e.name)];
-    return Container(
-      height: 86,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-            colors: [Color(0x00000000), Color(0xDD000000)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter),
-      ),
-      child: ValueListenableBuilder<int>(
-        valueListenable: lookThumbTick,
-        builder: (_, __, ___) => ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          children: [
-            ...names.map((n) {
-              final sel = (n == 'Original' && !look.active) || look.name == n;
-              final tb = lookThumbs[n];
-              return GestureDetector(
-                onTap: () {
-                  fx.setColor('');
-                  look.setName(n == 'Original' ? '' : n);
-                },
-                child: Container(
-                  width: 62,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                        color: sel ? gold : const Color(0x66FFC107),
-                        width: sel ? 2.5 : 1),
-                  ),
-                  child: Stack(fit: StackFit.expand, children: [
-                    tb == null
-                        ? const ColoredBox(color: panel)
-                        : Image.memory(tb, fit: BoxFit.cover, gaplessPlayback: true),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        color: const Color(0xAA000000),
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text(n,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 9.5, color: Colors.white)),
-                      ),
-                    ),
-                  ]),
-                ),
-              );
-            }),
-            GestureDetector(
-              onTap: () => openPage(context, 'Looks Studio', const LooksStudio()),
-              child: Container(
-                width: 62,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0x99000000),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: gold),
-                ),
-                child: const Center(
-                    child: Text('All\nLooks',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 12))),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget topBar() => Container(
         height: 56,
         decoration: const BoxDecoration(
@@ -1179,7 +1101,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                   right: 0,
                   child: Center(
                     child: Text(
-                        '${zoom.toStringAsFixed(1)}x   ${isSteady ? tx('steady') : tx('shaky')}${rec ? '   ● REC' : ''}${look.active ? '   ✦ ${look.name}' : ''}',
+                        '${zoom.toStringAsFixed(1)}x   ${isSteady ? tx('steady') : tx('shaky')}${rec ? '   ● REC' : ''}${glowS.active ? '   ✦ ${glowS.name}' : (look.active ? '   ✦ ${look.name}' : '')}',
                         style: TextStyle(
                             fontSize: 12,
                             color: rec
@@ -1206,14 +1128,9 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         left: 8,
         top: 8,
         child: Column(children: [
-          sideBtn(Icons.photo_library, ll('gallery'),
-              () => openPage(context, tx('gallery'), const GalleryTab()),
-              leading: thumb == null
-                  ? null
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: Image.file(thumb!,
-                          width: 30, height: 22, fit: BoxFit.cover, cacheWidth: 100))),
+          sideBtn(Icons.auto_awesome, ll('glow'),
+              () => openPage(context, 'Glow Studio', const GlowStudio()),
+              on: glowS.active),
           sideBtn(Icons.auto_fix_high, ll('aibeauty'), () {
             lux.beautyMaster = !lux.beautyMaster;
             lux.ping();
@@ -1254,7 +1171,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               on: lux.afLock),
         ]),
       ),
-      Positioned(left: 0, right: 0, bottom: 0, child: looksStrip()),
+      const Positioned(left: 0, right: 0, bottom: 0, child: GlowStrip()),
     ]);
   }
 
@@ -1264,6 +1181,14 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
           child: ListView(children: [
             Padding(
                 padding: const EdgeInsets.all(16), child: gtitle('Rahgeer Camera')),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome, color: gold),
+              title: const Text('Glow Studio'),
+              onTap: () {
+                Navigator.pop(context);
+                openPage(context, 'Glow Studio', const GlowStudio());
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.filter_vintage, color: gold),
               title: const Text('Looks Studio'),
