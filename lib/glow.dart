@@ -11,6 +11,27 @@ import 'looks.dart';
 import 'lux.dart';
 import 'main.dart';
 
+// Decode and normalize an image for Glow's face-detection pipeline.
+// The output is bounded to maxSide while preserving the original aspect ratio.
+Uint8List normalizeBytes(Map<String, dynamic> args) {
+  final bytes = args['bytes'] as Uint8List;
+  final maxSide = (args['max'] as num?)?.toInt() ?? 960;
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) {
+    throw const FormatException('Unsupported or corrupt image');
+  }
+  final longest = math.max(decoded.width, decoded.height);
+  final normalized = longest > maxSide
+      ? img.copyResize(
+          decoded,
+          width: (decoded.width * maxSide / longest).round().clamp(1, maxSide),
+          height: (decoded.height * maxSide / longest).round().clamp(1, maxSide),
+          interpolation: img.Interpolation.average,
+        )
+      : decoded;
+  return Uint8List.fromList(img.encodeJpg(normalized, quality: 92));
+}
+
 double c01(double v) => v < 0 ? 0.0 : (v > 1 ? 1.0 : v);
 
 // ---------- ایک Glow Look = رنگ + جلد + چہرے کا مکمل پیکج ----------
@@ -102,7 +123,7 @@ Map<String, dynamic> glowMap(GlowLook g, double k) {
       'lipColor': g.lip,
       'eyeColor': 0,
       'shadowColor': g.sc,
-      'acc': 0,
+      'blushColor': 0xFF7A9A,
     },
   };
 }
@@ -138,8 +159,6 @@ void applyGlowState(GlowLook g, double k) {
   face.lipColor = g.lip;
   face.shadowColor = g.sc;
   face.eyeColor = 0;
-  face.acc = 0;
-  face.preset = '';
   fx.setColor('');
   look.amt = c01(g.amt * k);
   look.setName(g.look);
@@ -183,7 +202,7 @@ Uint8List glowPipeline(String path, List faces, Map g) {
   };
   var b = processPhoto(job);
   if (faces.isNotEmpty) {
-    b = applyFace({'bytes': b, 'faces': faces, 'p': g['p']});
+    b = processFace({'bytes': b, 'faces': faces, 'p': g['p']});
   }
   final lk = g['look'] as String;
   if (lk.isNotEmpty) {
