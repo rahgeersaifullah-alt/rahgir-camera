@@ -481,6 +481,8 @@ class AppState extends ChangeNotifier {
   bool grid = true, square = false, stamp = false, burst = false, best = false;
   bool steady = false, autoTone = false, keepOrig = false;
   int timer = 0;
+  int burstCount = 5;
+  bool galleryOldestFirst = false;
   int clean = 1; // 0 बंद, 1 हल्का, 2 तेज़
   int cap = 3000; // फ़ोटो प्रोसेसिंग साइज़ (0 = असली साइज़)
   ResolutionPreset res = ResolutionPreset.max;
@@ -556,7 +558,9 @@ String stampText() {
 
 List<File> galleryFiles() {
   final l = store.listSync().whereType<File>().toList();
-  l.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+  l.sort((a, b) => app.galleryOldestFirst
+      ? a.lastModifiedSync().compareTo(b.lastModifiedSync())
+      : b.lastModifiedSync().compareTo(a.lastModifiedSync()));
   return l;
 }
 
@@ -1838,10 +1842,20 @@ class Viewer extends StatelessWidget {
         ),
         IconButton(
           icon: const Icon(Icons.delete),
-          onPressed: () {
-            file.deleteSync();
-            galleryTick.value++;
-            Navigator.pop(context);
+          onPressed: () async {
+            final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+              title: const Text('Delete this photo?'),
+              content: const Text('یہ فائل مستقل طور پر حذف ہو جائے گی۔'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+              ],
+            ));
+            if (yes == true) {
+              await file.delete();
+              galleryTick.value++;
+              if (context.mounted) Navigator.pop(context);
+            }
           },
         ),
       ]),
@@ -2119,15 +2133,31 @@ class SettingsTab extends StatelessWidget {
                       style: const TextStyle(
                           color: gold, fontWeight: FontWeight.bold))),
               sw('Grid Lines + लेवल लाइन', app.grid, (v) => app.grid = v),
+              sw('Mirror Selfie (preview + saved photo)', lux.mirrorSelfie,
+                  (v) { lux.mirrorSelfie = v; lux.ping(); }),
+              sw('Mirror Front Camera Preview', lux.mirrorPreview,
+                  (v) { lux.mirrorPreview = v; lux.ping(); }),
+              sw('Gallery: oldest first', app.galleryOldestFirst,
+                  (v) => app.galleryOldestFirst = v),
               sw('फ़ोटो पर तारीख़ (Watermark)', app.stamp, (v) => app.stamp = v),
               sw('1:1 चौकोर क्रॉप', app.square, (v) => app.square = v),
-              sw('Burst Mode (5 फ़ोटो)', app.burst, (v) => app.burst = v),
+              sw('Burst Mode', app.burst, (v) => app.burst = v),
+              if (app.burst)
+                ListTile(
+                  title: const Text('Burst count'),
+                  trailing: DropdownButton<int>(
+                    value: app.burstCount,
+                    items: const [3, 5, 10].map((n) => DropdownMenuItem(value: n, child: Text('$n photos'))).toList(),
+                    onChanged: (v) { app.burstCount = v!; app.ping(); },
+                  ),
+                ),
               ListTile(
                 title: const Text('Timer'),
                 trailing: TextButton(
                   child: Text(app.timer == 0 ? 'Off' : '${app.timer}s'),
                   onPressed: () {
-                    app.timer = app.timer == 0 ? 3 : (app.timer == 3 ? 10 : 0);
+                    const timers = [0, 3, 5, 10, 15];
+                    app.timer = timers[(timers.indexOf(app.timer) + 1) % timers.length];
                     app.ping();
                   },
                 ),

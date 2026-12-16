@@ -4,7 +4,11 @@ Android camera app (Flutter), built entirely by GitHub Actions.
 Latest APK: https://github.com/rahgeersaifullah-alt/rahgir-camera/releases/tag/latest
 
 ## Works today
-- Camera: photo, night (4-frame average), video, front/back, flash, timer, grid + level line, tap focus, pinch/zoom chips, exposure, max resolution
+- Camera: photo, night (4-frame average), video, front/back, flash, 0/3/5/10/15s timer, grid + level line, tap focus + haptic, pinch/zoom chips, exposure, max resolution
+- Selfies: optional mirrored front preview and saved selfie output; double-tap preview to switch cameras
+- Video: pause/resume recording and live recording clock; haptic shutter/focus feedback
+- Burst: choose 3, 5, or 10 consecutive photos
+- Gallery: newest/oldest sorting and delete confirmation
 - Steadiness: accelerometer-gated shutter, Best Shot (sharpest of 3), live steady indicator
 - Quality: edge-aware Clean & Sharp, Auto Tone (levels + shadow lift), zoom-aware sharpening
 - Beauty: soft skin mask (YCbCr), Smoothness, Brightness, Tone, Glow, Tone Even, Shadow Lift, 5 presets

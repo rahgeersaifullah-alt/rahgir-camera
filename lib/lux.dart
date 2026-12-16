@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:gal/gal.dart';
+import 'package:image/image.dart' as img;
 import 'package:sensors_plus/sensors_plus.dart';
 import 'face.dart';
 import 'fx.dart';
@@ -20,6 +22,7 @@ class LuxState extends ChangeNotifier {
   double bLevel = 1.0, proC = 1.0, proS = 1.0, proW = 0.0;
   int proSharp = 0;
   String ratio = '';
+  bool mirrorSelfie = true, mirrorPreview = true;
   void ping() => notifyListeners();
   double get k => beautyMaster ? bLevel : 0.0;
 }
@@ -228,6 +231,12 @@ class LuxHome extends StatefulWidget {
   State<LuxHome> createState() => _LuxHomeState();
 }
 
+Uint8List mirrorPhotoBytes(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) return bytes;
+  return Uint8List.fromList(img.encodeJpg(img.flipHorizontal(decoded), quality: 96));
+}
+
 class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
   final sk = GlobalKey<ScaffoldState>();
   CameraController? c;
@@ -236,8 +245,11 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
   double zoom = 1, minZ = 1, maxZ = 1, baseZoom = 1;
   double exp = 0, minE = 0, maxE = 0;
   int mode = 0; // 0 فوٹو، 1 نائٹ، 2 ویڈیو، 3 پرو، 4 اسکین
-  bool rec = false, busy = false;
+  bool rec = false, busy = false, recordingPaused = false;
   int count = 0;
+  final Stopwatch _recordWatch = Stopwatch();
+  Timer? _recordTicker;
+  Duration _recordElapsed = Duration.zero;
   FlashMode flash = FlashMode.off;
   Offset? focusPt;
   File? thumb;
@@ -280,6 +292,8 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
   void dispose() {
     _cameraStartToken++;
     sub?.cancel();
+    _recordTicker?.cancel();
+    _recordWatch.stop();
     WidgetsBinding.instance.removeObserver(this);
     app.removeListener(onApp);
     lux.removeListener(onApp);
@@ -420,6 +434,11 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
       }
       await File(dst).writeAsBytes(bytes);
     }
+    if (lux.mirrorSelfie && cams.isNotEmpty &&
+        cams[idx].lensDirection == CameraLensDirection.front) {
+      final mirrored = await compute(mirrorPhotoBytes, await File(dst).readAsBytes());
+      await File(dst).writeAsBytes(mirrored, flush: true);
+    }
     await Gal.putImage(dst);
     galleryTick.value++;
   }
@@ -447,6 +466,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
       }
       if (!mounted) return;
       setState(() => count = 0);
+      await HapticFeedback.mediumImpact();
       final z = zoom;
 
       // Autofocus remains active from camera startup; no extra 200 ms pause.
@@ -471,12 +491,14 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         await saveShot(paths.first, z, extra: paths.sublist(1));
         msg(tx('saved'));
       } else if (app.burst) {
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < app.burstCount; i++) {
           final f = await controller.takePicture();
           await saveShot(f.path, z);
-          if (i < 4) await Future.delayed(const Duration(milliseconds: 250));
+          if (i < app.burstCount - 1) {
+            await Future.delayed(const Duration(milliseconds: 250));
+          }
         }
-        msg('5 × ' + tx('saved'));
+        msg('${app.burstCount} × ${tx('saved')}');
       } else if (app.best) {
         final paths = <String>[];
         for (int i = 0; i < 3; i++) {
@@ -511,7 +533,13 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     try {
       if (rec) {
         final f = await c!.stopVideoRecording();
-        setState(() => rec = false);
+        _recordTicker?.cancel();
+        _recordWatch.stop();
+        setState(() {
+          rec = false;
+          recordingPaused = false;
+          _recordElapsed = _recordWatch.elapsed;
+        });
         final dst = '${store.path}/v_${DateTime.now().microsecondsSinceEpoch}.mp4';
         await File(f.path).copy(dst);
         await Gal.putVideo(dst);
@@ -522,11 +550,48 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
             context, MaterialPageRoute(builder: (_) => Player(path: dst)));
       } else {
         await c!.startVideoRecording();
-        setState(() => rec = true);
+        _recordWatch..reset()..start();
+        _recordElapsed = Duration.zero;
+        _recordTicker?.cancel();
+        _recordTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (!mounted || !rec || recordingPaused) return;
+          setState(() => _recordElapsed = _recordWatch.elapsed);
+        });
+        setState(() { rec = true; recordingPaused = false; });
       }
     } catch (e) {
       msg('Error: $e');
     }
+  }
+
+  Future<void> toggleVideoPause() async {
+    final cc = c;
+    if (!rec || cc == null) return;
+    try {
+      if (recordingPaused) {
+        await cc.resumeVideoRecording();
+        _recordWatch.start();
+      } else {
+        await cc.pauseVideoRecording();
+        _recordWatch.stop();
+        _recordElapsed = _recordWatch.elapsed;
+      }
+      setState(() => recordingPaused = !recordingPaused);
+    } catch (e) {
+      msg('Video pause/resume unavailable: $e');
+    }
+  }
+
+  String get recordClock {
+    final seconds = _recordElapsed.inSeconds;
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  void switchCamera() {
+    if (rec || cams.length < 2) return;
+    HapticFeedback.selectionClick();
+    idx = (idx + 1) % cams.length;
+    start();
   }
 
   void cycleFlash() {
@@ -758,7 +823,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               const Text('Timer', style: TextStyle(color: gold)),
               Wrap(
                 spacing: 6,
-                children: [0, 3, 10]
+                children: [0, 3, 5, 10, 15]
                     .map((t) => ChoiceChip(
                           label: Text(t == 0 ? 'Off' : '${t}s'),
                           selected: app.timer == t,
@@ -771,7 +836,16 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               ),
               sw('Grid + Level', app.grid, (v) => app.grid = v),
               sw('Best Shot (3 میں سے صاف تصویر)', app.best, (v) => app.best = v),
-              sw('Burst (5 تصویریں)', app.burst, (v) => app.burst = v),
+              sw('Burst Mode', app.burst, (v) => app.burst = v),
+              if (app.burst)
+                Wrap(spacing: 6, children: [3, 5, 10].map((n) => ChoiceChip(
+                  label: Text('$n shots'), selected: app.burstCount == n,
+                  onSelected: (_) { app.burstCount = n; app.ping(); },
+                )).toList()),
+              sw('Mirror Selfie (preview + saved photo)', lux.mirrorSelfie,
+                  (v) { lux.mirrorSelfie = v; lux.ping(); }),
+              sw('Mirror Front Camera Preview', lux.mirrorPreview,
+                  (v) { lux.mirrorPreview = v; lux.ping(); }),
               sw('Steady Shot', app.steady, (v) => app.steady = v),
               sw('Auto Tone', app.autoTone, (v) => app.autoTone = v),
               sw('تاریخ (Watermark)', app.stamp, (v) => app.stamp = v),
@@ -912,6 +986,9 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
           ),
           IconButton(
               icon: Icon(flashIcon(), color: Colors.white), onPressed: cycleFlash),
+          if (rec)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(recordClock, style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold))),
           IconButton(
               icon: const Icon(Icons.settings, color: gold),
               onPressed: () =>
@@ -1035,12 +1112,11 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               shutter(),
               roundBtn(const Icon(Icons.face_retouching_natural, color: gold),
                   ll('blevel'), openBeautyLevel),
+              if (mode == 2 && rec)
+                roundBtn(Icon(recordingPaused ? Icons.play_arrow : Icons.pause, color: gold),
+                    recordingPaused ? 'Resume' : 'Pause', toggleVideoPause),
               roundBtn(const Icon(Icons.cameraswitch, color: Colors.white),
-                  ll('switch'), () {
-                if (rec) return;
-                idx = (idx + 1) % cams.length;
-                start();
-              }),
+                  ll('switch'), switchCamera),
             ]),
           ),
           SizedBox(
@@ -1078,6 +1154,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
           aspectRatio: 1 / cc.value.aspectRatio,
           child: LayoutBuilder(builder: (ctx, box) {
             return GestureDetector(
+              onDoubleTap: switchCamera,
               onTapDown: (d) {
                 final p = Offset(d.localPosition.dx / box.maxWidth,
                     d.localPosition.dy / box.maxHeight);
@@ -1089,6 +1166,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                 }
                 cc.setFocusPoint(p).catchError((_) {});
                 cc.setExposurePoint(p).catchError((_) {});
+                HapticFeedback.selectionClick();
                 setState(() => focusPt = d.localPosition);
                 Future.delayed(const Duration(seconds: 1), () {
                   if (mounted) setState(() => focusPt = null);
@@ -1102,7 +1180,9 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               child: Stack(fit: StackFit.expand, children: [
                 ColorFiltered(
                   colorFilter: ColorFilter.matrix(luxPreview()),
-                  child: CameraPreview(cc),
+                  child: (cams[idx].lensDirection == CameraLensDirection.front && lux.mirrorPreview)
+                      ? Transform(alignment: Alignment.center, transform: Matrix4.rotationY(math.pi), child: CameraPreview(cc))
+                      : CameraPreview(cc),
                 ),
                 if (look.active && look.cur!.vig > 0)
                   IgnorePointer(
@@ -1140,7 +1220,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                   right: 0,
                   child: Center(
                     child: Text(
-                        '${zoom.toStringAsFixed(1)}x   ${isSteady ? tx('steady') : tx('shaky')}${rec ? '   ● REC' : ''}${glowS.active ? '   ✦ ${glowS.name}' : (look.active ? '   ✦ ${look.name}' : '')}',
+                        '${zoom.toStringAsFixed(1)}x   ${isSteady ? tx('steady') : tx('shaky')}${rec ? '   ● ${recordingPaused ? 'PAUSED' : 'REC'} $recordClock' : ''}${glowS.active ? '   ✦ ${glowS.name}' : (look.active ? '   ✦ ${look.name}' : '')}',
                         style: TextStyle(
                             fontSize: 12,
                             color: rec
