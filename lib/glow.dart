@@ -24,7 +24,7 @@ Uint8List normalizeBytes(Map<String, dynamic> args) {
   final normalized = longest > maxSide
       ? img.copyResize(
           decoded,
-          width: (decoded.width * maxSide / longest).round().clamp(1, maxSide),
+          width: (decoded.width * maxSide / longest).round().clamp(1, maxSide).toInt(),
           height: (decoded.height * maxSide / longest).round().clamp(1, maxSide),
           interpolation: img.Interpolation.average,
         )
