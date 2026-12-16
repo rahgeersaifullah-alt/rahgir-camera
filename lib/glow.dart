@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -25,7 +26,7 @@ Uint8List normalizeBytes(Map<String, dynamic> args) {
       ? img.copyResize(
           decoded,
           width: (decoded.width * maxSide / longest).round().clamp(1, maxSide).toInt(),
-          height: (decoded.height * maxSide / longest).round().clamp(1, maxSide),
+          height: (decoded.height * maxSide / longest).round().clamp(1, maxSide).toInt(),
           interpolation: img.Interpolation.average,
         )
       : decoded;
@@ -357,75 +358,130 @@ Future<void> ensureGlowThumbs(File? f) async {
 // ---------- کیمرے کی نچلی پٹی ----------
 class GlowStrip extends StatelessWidget {
   const GlowStrip({super.key});
+
+  static const List<String> quickFilters = [
+    'Original', 'Crystal', 'Fair Bright', 'Radiant', 'Silk', 'Rosy',
+    'Glass Skin', 'Peach', 'Golden Hour', 'Cine Teal', 'Vivid', 'B&W',
+  ];
+
   @override
   Widget build(BuildContext context) {
     final names = ['Original', ...glowDefs.map((e) => e.name)];
     return Container(
-      height: 88,
+      height: 116,
+      padding: const EdgeInsets.only(top: 2),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-            colors: [Color(0x00000000), Color(0xDD000000)],
+            colors: [Color(0x00000000), Color(0xEE000000)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter),
       ),
       child: ListenableBuilder(
-        listenable: Listenable.merge([glowS, glowThumbTick]),
-        builder: (_, __) => ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        listenable: Listenable.merge([app, fx, look, glowS, glowThumbTick]),
+        builder: (_, __) => Column(
           children: [
-            ...names.map((n) {
-              final sel = (n == 'Original' && !glowS.active) || glowS.name == n;
-              final tb = glowThumbs[n];
-              return GestureDetector(
-                onTap: () => selectGlow(n),
-                child: Container(
-                  width: 64,
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                        color: sel ? gold : const Color(0x66FFC107),
-                        width: sel ? 2.5 : 1),
+            SizedBox(
+              height: 34,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                children: [
+                  ...quickFilters.map((n) {
+                    final selected = app.filter == n && !look.active && fx.color == null;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: ChoiceChip(
+                        label: Text(n, style: const TextStyle(fontSize: 10)),
+                        selected: selected,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        selectedColor: gold,
+                        backgroundColor: const Color(0xCC17213B),
+                        labelStyle: TextStyle(
+                          color: selected ? Colors.black : Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        onSelected: (_) {
+                          look.setName('');
+                          fx.setColor('');
+                          app.pick(n);
+                        },
+                      ),
+                    );
+                  }),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: ActionChip(
+                      avatar: const Icon(Icons.tune, size: 14, color: gold),
+                      label: const Text('All Filters', style: TextStyle(fontSize: 10)),
+                      backgroundColor: const Color(0xCC17213B),
+                      onPressed: () => openPage(context, 'Filters', const FiltersTab()),
+                    ),
                   ),
-                  child: Stack(fit: StackFit.expand, children: [
-                    tb == null
-                        ? const ColoredBox(color: panel)
-                        : Image.memory(tb, fit: BoxFit.cover, gaplessPlayback: true),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                children: [
+                  ...names.map((n) {
+                    final sel = (n == 'Original' && !glowS.active) || glowS.name == n;
+                    final tb = glowThumbs[n];
+                    return GestureDetector(
+                      onTap: () => selectGlow(n),
                       child: Container(
-                        color: const Color(0xAA000000),
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text(n,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        width: 58,
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: sel ? gold : const Color(0x66FFC107),
+                              width: sel ? 2.5 : 1),
+                        ),
+                        child: Stack(fit: StackFit.expand, children: [
+                          tb == null
+                              ? const ColoredBox(color: panel)
+                              : Image.memory(tb, fit: BoxFit.cover, gaplessPlayback: true),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              color: const Color(0xAA000000),
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Text(n,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 9, color: Colors.white)),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    );
+                  }),
+                  GestureDetector(
+                    onTap: () => openPage(context, 'Glow Studio', const GlowStudio()),
+                    child: Container(
+                      width: 58,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0x99000000),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: gold),
+                      ),
+                      child: const Center(
+                        child: Text('Glow\nStudio',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 9.5, color: Colors.white)),
+                            style: TextStyle(
+                                color: gold, fontWeight: FontWeight.bold, fontSize: 11)),
                       ),
                     ),
-                  ]),
-                ),
-              );
-            }),
-            GestureDetector(
-              onTap: () => openPage(context, 'Glow Studio', const GlowStudio()),
-              child: Container(
-                width: 64,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0x99000000),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: gold),
-                ),
-                child: const Center(
-                    child: Text('Glow\nStudio',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: gold, fontWeight: FontWeight.bold, fontSize: 12))),
+                  ),
+                ],
               ),
             ),
           ],

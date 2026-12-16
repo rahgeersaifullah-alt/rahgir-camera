@@ -96,6 +96,30 @@ const List<FacePreset> facePresets = [
     'fSmooth': .3, 'lip': .3, 'shadow': .8, 'liner': .8, 'mascara': .6,
     'contour': .3, 'eyeBright': .2,
   }, 0xB5705E, 0xFF9A7A, 0x333333),
+  FacePreset('Soft Glam', {
+    'fSmooth': .45, 'pore': .35, 'blemish': .45, 'foundation': .25,
+    'lip': .45, 'gloss': .25, 'blush': .3, 'shadow': .35, 'liner': .3,
+    'mascara': .35, 'highlight': .4, 'fGlow': .35, 'eyeBright': .25,
+  }, 0xB5705E, 0xFF9A7A, 0x7B5440),
+  FacePreset('K-Beauty Fresh', {
+    'fSmooth': .55, 'pore': .4, 'blemish': .45, 'dark': .35,
+    'foundation': .3, 'fGlow': .45, 'blush': .3, 'lip': .35,
+    'gloss': .25, 'eyeWhite': .2, 'eyeBright': .3,
+  }, 0xE75480, 0xFF9A7A, 0xD07A9A),
+  FacePreset('Natural Fresh', {
+    'fSmooth': .25, 'pore': .25, 'blemish': .3, 'dark': .25,
+    'foundation': .15, 'fGlow': .2, 'blush': .15, 'eyeBright': .15,
+    'teeth': .15,
+  }, 0xB5705E, 0xFF9A7A, 0x7B5440),
+  FacePreset('Rose Glow', {
+    'fSmooth': .4, 'blemish': .35, 'fGlow': .45, 'blush': .45,
+    'lip': .5, 'gloss': .25, 'highlight': .45, 'eyeBright': .25,
+  }, 0xE75480, 0xE0607E, 0xD07A9A),
+  FacePreset('Studio Portrait', {
+    'fSmooth': .35, 'pore': .3, 'blemish': .3, 'foundation': .25,
+    'dark': .25, 'fGlow': .25, 'highlight': .3, 'contour': .25,
+    'eyeWhite': .15, 'teeth': .15,
+  }, 0xB5705E, 0xFF9A7A, 0x7B5440),
 ];
 
 // ---------- حالت ----------

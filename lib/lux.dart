@@ -242,6 +242,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
   Offset? focusPt;
   File? thumb;
   String lastFilter = app.filter;
+  int _cameraStartToken = 0;
 
   StreamSubscription<AccelerometerEvent>? sub;
   double motion = 0, px = 0, py = 0, pz = 0, tilt = 0;
@@ -277,6 +278,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _cameraStartToken++;
     sub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     app.removeListener(onApp);
@@ -312,6 +314,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive) {
+      _cameraStartToken++;
       final old = c;
       c = null;
       if (mounted) setState(() {});
@@ -322,34 +325,66 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
   }
 
   Future<void> start() async {
+    final token = ++_cameraStartToken;
     final old = c;
     c = null;
     if (mounted) setState(() {});
-    await old?.dispose();
+    try {
+      await old?.dispose();
+    } catch (_) {}
+    if (!mounted || token != _cameraStartToken) return;
+    if (cams.isEmpty) {
+      msg('اس فون میں کوئی کیمرہ دستیاب نہیں');
+      return;
+    }
+
     final n = CameraController(cams[idx], res);
     try {
       await n.initialize();
-      minZ = await n.getMinZoomLevel();
-      maxZ = await n.getMaxZoomLevel();
-      minE = await n.getMinExposureOffset();
-      maxE = await n.getMaxExposureOffset();
-      await n.setFlashMode(flash);
+      if (!mounted || token != _cameraStartToken) {
+        await n.dispose();
+        return;
+      }
+      // Query camera capabilities together instead of sequential channel calls.
+      final limits = await Future.wait<double>([
+        n.getMinZoomLevel(),
+        n.getMaxZoomLevel(),
+        n.getMinExposureOffset(),
+        n.getMaxExposureOffset(),
+      ]);
+      minZ = limits[0];
+      maxZ = limits[1];
+      minE = limits[2];
+      maxE = limits[3];
+      try {
+        await n.setFlashMode(flash);
+      } catch (_) {}
+      try {
+        await n.setFocusMode(FocusMode.auto);
+      } catch (_) {}
     } catch (e) {
-      await n.dispose();
+      try {
+        await n.dispose();
+      } catch (_) {}
+      if (!mounted || token != _cameraStartToken) return;
       if (res != ResolutionPreset.high) {
         res = ResolutionPreset.high;
         app.res = ResolutionPreset.high;
-        msg('یہ ریزولوشن اس فون میں نہیں، HD لگا دیا');
+        msg('یہ ریزولوشن اس فون میں دستیاب نہیں، HD منتخب کر دیا');
         return start();
       }
       msg('Camera error: $e');
+      return;
+    }
+    if (!mounted || token != _cameraStartToken) {
+      await n.dispose();
       return;
     }
     zoom = minZ;
     exp = 0;
     lux.afLock = false;
     c = n;
-    if (mounted) setState(() {});
+    setState(() {});
   }
 
   void msg(String t) {
@@ -378,7 +413,8 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     } else {
       var bytes = await compute(processPhoto, job);
       if (useFx) {
-        bytes = await facePass(bytes);
+        // fxPass already runs facePass when face retouch is enabled.
+        // Calling facePass here too caused duplicate ML Kit face detection.
         bytes = await lookPass(bytes);
         bytes = await fxPass(bytes);
       }
@@ -399,25 +435,26 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
   }
 
   Future<void> shoot() async {
-    if (busy || c == null) return;
+    final controller = c;
+    if (busy || controller == null || !controller.value.isInitialized) return;
     busy = true;
-    setState(() {});
-    for (int i = app.timer; i > 0; i--) {
-      setState(() => count = i);
-      await Future.delayed(const Duration(seconds: 1));
-    }
-    setState(() => count = 0);
-    final z = zoom;
+    if (mounted) setState(() {});
     try {
-      if (!lux.afLock) {
-        try {
-          await c!.setFocusMode(FocusMode.auto);
-        } catch (_) {}
+      for (int i = app.timer; i > 0; i--) {
+        if (!mounted) return;
+        setState(() => count = i);
+        await Future.delayed(const Duration(seconds: 1));
       }
-      await Future.delayed(const Duration(milliseconds: 200));
-      await waitSteady();
+      if (!mounted) return;
+      setState(() => count = 0);
+      final z = zoom;
+
+      // Autofocus remains active from camera startup; no extra 200 ms pause.
+      if (app.steady) await waitSteady();
+      if (!mounted || controller != c || !controller.value.isInitialized) return;
+
       if (mode == 4) {
-        final f = await c!.takePicture();
+        final f = await controller.takePicture();
         msg(tx('busy'));
         final sm = modes.firstWhere((m) => m.name == 'Scan Document');
         await saveJob(f.path, enhanceJob(f.path, sm), true, useFx: false);
@@ -426,26 +463,26 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         msg('فون سیدھا رکھیں، 4 تصویریں لی جا رہی ہیں...');
         final paths = <String>[];
         for (int i = 0; i < 4; i++) {
-          final f = await c!.takePicture();
+          final f = await controller.takePicture();
           paths.add(f.path);
-          await Future.delayed(const Duration(milliseconds: 150));
+          if (i < 3) await Future.delayed(const Duration(milliseconds: 100));
         }
         msg(tx('busy'));
         await saveShot(paths.first, z, extra: paths.sublist(1));
         msg(tx('saved'));
       } else if (app.burst) {
         for (int i = 0; i < 5; i++) {
-          final f = await c!.takePicture();
+          final f = await controller.takePicture();
           await saveShot(f.path, z);
-          await Future.delayed(const Duration(milliseconds: 300));
+          if (i < 4) await Future.delayed(const Duration(milliseconds: 250));
         }
-        msg('5 × ${tx('saved')}');
+        msg('5 × ' + tx('saved'));
       } else if (app.best) {
         final paths = <String>[];
         for (int i = 0; i < 3; i++) {
-          final f = await c!.takePicture();
+          final f = await controller.takePicture();
           paths.add(f.path);
-          if (i < 2) await Future.delayed(const Duration(milliseconds: 150));
+          if (i < 2) await Future.delayed(const Duration(milliseconds: 100));
         }
         msg(tx('busy'));
         final sc = await compute(sharpScores, paths);
@@ -456,16 +493,18 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         await saveShot(paths[best], z);
         msg(tx('saved'));
       } else {
-        final f = await c!.takePicture();
+        // Standard photo mode captures only one frame.
+        final f = await controller.takePicture();
         if (luxNeeds(z)) msg(tx('busy'));
         await saveShot(f.path, z);
         msg(tx('saved'));
       }
     } catch (e) {
       msg('Error: $e');
+    } finally {
+      busy = false;
+      if (mounted) setState(() {});
     }
-    busy = false;
-    if (mounted) setState(() {});
   }
 
   Future<void> toggleRec() async {

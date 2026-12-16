@@ -114,7 +114,7 @@ class _SplashState extends State<Splash> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(milliseconds: 1600), () {
+    Future.delayed(const Duration(milliseconds: 450), () {
       if (!mounted) return;
       Navigator.pushReplacement(
           context, MaterialPageRoute(builder: (_) => const LuxHome()));
@@ -329,6 +329,27 @@ const List<FDef> allFilters = [
   FDef('Story', 'Social Media', c: 1.15, s: 1.3, w: .1, f: .03),
   FDef('Glow Up', 'Social Media', b: .06, c: 1.05, s: 1.2, w: .1),
   FDef('Aesthetic', 'Social Media', c: .95, s: .9, w: .12, f: .1),
+  // Creator / selfie looks (same matrix is used by live preview and saved photos).
+  FDef('K-Beauty', 'Beauty', b: .08, c: .92, s: .98, w: .06, f: .03),
+  FDef('Soft Glam', 'Beauty', b: .06, c: .96, s: 1.08, w: .12),
+  FDef('Peach Glow', 'Beauty', b: .06, c: .94, s: 1.08, w: .2, t: -.06),
+  FDef('Dewy Skin', 'Beauty', b: .07, c: .9, s: .95, w: .08, f: .05),
+  FDef('Clean Girl', 'Beauty', b: .04, c: 1.02, s: 1.02, w: .04),
+  FDef('Blossom', 'Beauty', b: .06, c: .94, s: 1.12, w: .12, t: -.12),
+  FDef('Creamy', 'Beauty', b: .08, c: .88, s: .9, w: .12, f: .06),
+  FDef('Honey Glow', 'Beauty', b: .05, c: .98, s: 1.12, w: .32),
+  FDef('Blush Pop', 'Beauty', b: .04, c: 1.02, s: 1.22, w: .16, t: -.12),
+  FDef('Warm Portrait', 'Portrait', b: .03, c: 1.08, s: 1.02, w: .22),
+  FDef('Cool Portrait', 'Portrait', b: .02, c: 1.08, s: .96, w: -.2),
+  FDef('Mocha', 'Portrait', b: -.02, c: 1.12, s: .88, w: .28),
+  FDef('Lavender', 'Romantic', b: .05, c: .94, s: 1.08, w: -.04, t: -.22),
+  FDef('Cherry', 'Romantic', b: .02, c: 1.08, s: 1.22, w: .12, t: -.18),
+  FDef('Sunset Rose', 'Sunset', b: .03, c: 1.08, s: 1.18, w: .34, t: -.12),
+  FDef('Creator Glow', 'Social Media', b: .06, c: 1.06, s: 1.16, w: .12, f: .03),
+  FDef('Cafe', 'Vintage', b: .02, c: .96, s: .88, w: .32, f: .08),
+  FDef('Dream Skin', 'Dreamy', b: .08, c: .88, s: 1.02, w: .08, f: .08),
+  FDef('Pastel Dream', 'Dreamy', b: .1, c: .82, s: 1.12, w: .05, t: -.08, f: .12),
+  FDef('Natural Pro', 'Natural', b: .02, c: 1.08, s: 1.04, w: .03),
 ];
 
 List<double> buildMatrix(FDef d, double k, [double bAdd = 0, double wAdd = 0]) {
@@ -457,8 +478,8 @@ class AppState extends ChangeNotifier {
   };
   final Set<String> fav = {};
   final List<String> recent = [];
-  bool grid = true, square = false, stamp = false, burst = false, best = true;
-  bool steady = true, autoTone = true, keepOrig = true;
+  bool grid = true, square = false, stamp = false, burst = false, best = false;
+  bool steady = false, autoTone = false, keepOrig = false;
   int timer = 0;
   int clean = 1; // 0 बंद, 1 हल्का, 2 तेज़
   int cap = 3000; // फ़ोटो प्रोसेसिंग साइज़ (0 = असली साइज़)
