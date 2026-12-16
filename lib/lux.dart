@@ -234,7 +234,8 @@ class LuxHome extends StatefulWidget {
 Uint8List mirrorPhotoBytes(Uint8List bytes) {
   final decoded = img.decodeImage(bytes);
   if (decoded == null) return bytes;
-  return Uint8List.fromList(img.encodeJpg(img.flipHorizontal(decoded), quality: 96));
+  final oriented = img.bakeOrientation(decoded);
+  return Uint8List.fromList(img.encodeJpg(img.flipHorizontal(oriented), quality: 96));
 }
 
 class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
@@ -1110,11 +1111,12 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                   ll('gallery'),
                   () => openPage(context, tx('gallery'), const GalleryTab())),
               shutter(),
-              roundBtn(const Icon(Icons.face_retouching_natural, color: gold),
-                  ll('blevel'), openBeautyLevel),
               if (mode == 2 && rec)
                 roundBtn(Icon(recordingPaused ? Icons.play_arrow : Icons.pause, color: gold),
-                    recordingPaused ? 'Resume' : 'Pause', toggleVideoPause),
+                    recordingPaused ? 'Resume' : 'Pause', toggleVideoPause)
+              else
+                roundBtn(const Icon(Icons.face_retouching_natural, color: gold),
+                    ll('blevel'), openBeautyLevel),
               roundBtn(const Icon(Icons.cameraswitch, color: Colors.white),
                   ll('switch'), switchCamera),
             ]),
@@ -1156,8 +1158,11 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
             return GestureDetector(
               onDoubleTap: switchCamera,
               onTapDown: (d) {
-                final p = Offset(d.localPosition.dx / box.maxWidth,
+                final rawPoint = Offset(d.localPosition.dx / box.maxWidth,
                     d.localPosition.dy / box.maxHeight);
+                final p = cams[idx].lensDirection == CameraLensDirection.front && lux.mirrorPreview
+                    ? Offset(1 - rawPoint.dx, rawPoint.dy)
+                    : rawPoint;
                 if (lux.afLock) {
                   lux.afLock = false;
                   cc.setFocusMode(FocusMode.auto).catchError((_) {});
