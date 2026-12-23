@@ -596,11 +596,28 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     start();
   }
 
-  void cycleFlash() {
-    const m = [FlashMode.off, FlashMode.auto, FlashMode.always, FlashMode.torch];
-    flash = m[(m.indexOf(flash) + 1) % m.length];
-    c?.setFlashMode(flash);
-    setState(() {});
+  Future<void> cycleFlash() async {
+    final cc = c;
+    if (cc == null || !cc.value.isInitialized) return;
+    const modes = [
+      FlashMode.off,
+      FlashMode.auto,
+      FlashMode.always,
+      FlashMode.torch,
+    ];
+    final startAt = modes.indexOf(flash);
+    for (int step = 1; step <= modes.length; step++) {
+      final candidate = modes[(startAt + step) % modes.length];
+      try {
+        await cc.setFlashMode(candidate);
+        if (!mounted || cc != c) return;
+        setState(() => flash = candidate);
+        return;
+      } catch (_) {
+        // Try the next supported flash mode on this camera.
+      }
+    }
+    msg('Flash is not supported by this camera.');
   }
 
   IconData flashIcon() {
@@ -638,15 +655,25 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
 
   Future<void> toggleLock() async {
     final cc = c;
-    if (cc == null) return;
-    lux.afLock = !lux.afLock;
+    if (cc == null || !cc.value.isInitialized) return;
+    final requested = !lux.afLock;
     try {
-      await cc.setFocusMode(lux.afLock ? FocusMode.locked : FocusMode.auto);
+      await cc.setFocusMode(requested ? FocusMode.locked : FocusMode.auto);
       await cc.setExposureMode(
-          lux.afLock ? ExposureMode.locked : ExposureMode.auto);
-    } catch (_) {}
-    lux.ping();
-    msg(lux.afLock ? ll('locked') : ll('unlocked'));
+          requested ? ExposureMode.locked : ExposureMode.auto);
+      if (!mounted || cc != c) return;
+      lux.afLock = requested;
+      lux.ping();
+      msg(requested ? ll('locked') : ll('unlocked'));
+    } catch (_) {
+      lux.afLock = false;
+      try {
+        await cc.setFocusMode(FocusMode.auto);
+        await cc.setExposureMode(ExposureMode.auto);
+      } catch (_) {}
+      lux.ping();
+      msg('AF/AE lock is not supported by this camera.');
+    }
   }
 
   void setMode(int m) {
