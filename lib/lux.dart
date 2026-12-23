@@ -459,6 +459,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     final controller = c;
     if (busy || controller == null || !controller.value.isInitialized) return;
     busy = true;
+    final captureTemps = <String>[];
     if (mounted) setState(() {});
     try {
       for (int i = app.timer; i > 0; i--) {
@@ -486,6 +487,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         final paths = <String>[];
         for (int i = 0; i < 4; i++) {
           final f = await controller.takePicture();
+          captureTemps.add(f.path);
           paths.add(f.path);
           if (i < 3) await Future.delayed(const Duration(milliseconds: 100));
         }
@@ -495,6 +497,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
       } else if (app.burst) {
         for (int i = 0; i < app.burstCount; i++) {
           final f = await controller.takePicture();
+          captureTemps.add(f.path);
           await saveShot(f.path, z);
           if (i < app.burstCount - 1) {
             await Future.delayed(const Duration(milliseconds: 250));
@@ -519,6 +522,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
       } else {
         // Standard photo mode captures only one frame.
         final f = await controller.takePicture();
+        captureTemps.add(f.path);
         if (luxNeeds(z)) msg(tx('busy'));
         await saveShot(f.path, z);
         msg(tx('saved'));
@@ -526,6 +530,16 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     } catch (e) {
       msg('Error: $e');
     } finally {
+      // Camera plugin captures are temporary files. Remove them after every
+      // processing/save path (including partial failures) to avoid cache growth.
+      for (final path in captureTemps.toSet()) {
+        try {
+          final file = File(path);
+          if (await file.exists()) await file.delete();
+        } catch (_) {
+          // A cleanup failure must not hide the capture result/error.
+        }
+      }
       busy = false;
       if (mounted) setState(() {});
     }
