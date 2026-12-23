@@ -867,8 +867,14 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
                     .toList(),
               ),
               sw('Grid + Level', app.grid, (v) => app.grid = v),
-              sw('Best Shot (3 میں سے صاف تصویر)', app.best, (v) => app.best = v),
-              sw('Burst Mode', app.burst, (v) => app.burst = v),
+              sw('Best Shot (3 میں سے صاف تصویر)', app.best, (v) {
+                 app.best = v;
+                 if (v) app.burst = false;
+               }),
+               sw('Burst Mode', app.burst, (v) {
+                 app.burst = v;
+                 if (v) app.best = false;
+               }),
               if (app.burst)
                 Wrap(spacing: 6, children: [3, 5, 10].map((n) => ChoiceChip(
                   label: Text('$n shots'), selected: app.burstCount == n,
