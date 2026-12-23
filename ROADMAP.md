@@ -10,13 +10,15 @@ Each feature is complete only after implementation, automated tests, a green rel
 - Video recording, pause/resume, timer, gallery save and playback-speed controls.
 - Persistent app preferences (filter, beauty, capture and gallery settings).
 - CI uses Java 17 with the compatible Gradle wrapper and produces a release APK artifact.
+- Temporary photo captures (including Night/Burst/Best Shot source frames) and temporary video recordings are cleaned after the saved gallery copy is secured.
 
 ## P0 — reliability and device verification
 
 - Verify camera permissions, flash availability, front/back switching, all supported resolutions and gallery write access on multiple Android devices.
 - Add regression tests for settings restoration, night-frame averaging, image orientation and editor transformations.
 - Add translation coverage for every visible label in English, Urdu and Hindi.
-- Add crash-safe cleanup for temporary burst/night images and interrupted recordings.
+- [x] Clean up temporary photo/video capture files after processing or gallery save.
+- Add recovery/cleanup for interrupted recordings left by process termination.
 
 ## P1 — imaging pipeline
 
