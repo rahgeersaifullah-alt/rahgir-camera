@@ -478,6 +478,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
 
       if (mode == 4) {
         final f = await controller.takePicture();
+        captureTemps.add(f.path);
         msg(tx('busy'));
         final sm = modes.firstWhere((m) => m.name == 'Scan Document');
         await saveJob(f.path, enhanceJob(f.path, sm), true, useFx: false);
@@ -508,6 +509,7 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         final paths = <String>[];
         for (int i = 0; i < 3; i++) {
           final f = await controller.takePicture();
+          captureTemps.add(f.path);
           paths.add(f.path);
           if (i < 2) await Future.delayed(const Duration(milliseconds: 100));
         }
