@@ -2265,7 +2265,10 @@ class SettingsTab extends StatelessWidget {
                   (v) => app.galleryOldestFirst = v),
               sw('फ़ोटो पर तारीख़ (Watermark)', app.stamp, (v) => app.stamp = v),
               sw('1:1 चौकोर क्रॉप', app.square, (v) => app.square = v),
-              sw('Burst Mode', app.burst, (v) => app.burst = v),
+              sw('Burst Mode', app.burst, (v) {
+                 app.burst = v;
+                 if (v) app.best = false;
+               }),
               if (app.burst)
                 ListTile(
                   title: const Text('Burst count'),
