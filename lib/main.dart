@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -10,6 +11,7 @@ import 'package:gal/gal.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'lux.dart';
 
@@ -24,6 +26,7 @@ final ValueNotifier<int> galleryTick = ValueNotifier(0);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await app.loadPreferences();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   cams = await availableCameras();
   final docs = await getApplicationDocumentsDirectory();
@@ -486,6 +489,127 @@ class AppState extends ChangeNotifier {
   int clean = 1; // 0 बंद, 1 हल्का, 2 तेज़
   int cap = 3000; // फ़ोटो प्रोसेसिंग साइज़ (0 = असली साइज़)
   ResolutionPreset res = ResolutionPreset.max;
+  Timer? _saveTimer;
+  bool _restoring = false;
+
+  Future<void> loadPreferences() async {
+    _restoring = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('rahgeer_camera_settings_v1');
+      if (raw == null || raw.isEmpty) return;
+      final data = jsonDecode(raw);
+      if (data is! Map) return;
+      final values = Map<String, dynamic>.from(data);
+      final savedFilter = values['filter'];
+      if (savedFilter is String && allFilters.any((f) => f.name == savedFilter)) {
+        filter = savedFilter;
+      }
+      final savedLang = values['lang'];
+      if (savedLang == 'en' || savedLang == 'ur' || savedLang == 'hi') {
+        lang = savedLang as String;
+      }
+      if (values['intensity'] is num) {
+        intensity = (values['intensity'] as num).clamp(0.0, 1.0).toDouble();
+      }
+      if (values['preset'] is String) preset = values['preset'] as String;
+      final savedBeauty = values['beauty'];
+      if (savedBeauty is Map) {
+        for (final key in bKeys) {
+          final value = savedBeauty[key];
+          if (value is num) beauty[key] = value.clamp(0.0, 100.0).toDouble();
+        }
+      }
+      final savedOn = values['on'];
+      if (savedOn is Map) {
+        for (final key in bKeys) {
+          if (savedOn[key] is bool) on[key] = savedOn[key] as bool;
+        }
+      }
+      fav
+        ..clear()
+        ..addAll((values['fav'] is List ? values['fav'] as List : const [])
+            .whereType<String>()
+            .where((name) => allFilters.any((f) => f.name == name)));
+      recent
+        ..clear()
+        ..addAll((values['recent'] is List ? values['recent'] as List : const [])
+            .whereType<String>()
+            .where((name) => allFilters.any((f) => f.name == name))
+            .take(8));
+      bool flag(String key, bool fallback) =>
+          values[key] is bool ? values[key] as bool : fallback;
+      grid = flag('grid', grid);
+      square = flag('square', square);
+      stamp = flag('stamp', stamp);
+      burst = flag('burst', burst);
+      best = flag('best', best);
+      steady = flag('steady', steady);
+      autoTone = flag('autoTone', autoTone);
+      keepOrig = flag('keepOrig', keepOrig);
+      galleryOldestFirst = flag('galleryOldestFirst', galleryOldestFirst);
+      if (values['timer'] is int) timer = (values['timer'] as int).clamp(0, 15);
+      if (values['burstCount'] is int) {
+        final count = values['burstCount'] as int;
+        if ([3, 5, 10].contains(count)) burstCount = count;
+      }
+      if (values['clean'] is int) clean = (values['clean'] as int).clamp(0, 2);
+      if (values['cap'] is int) cap = (values['cap'] as int).clamp(0, 6000);
+      final savedRes = values['res'];
+      if (savedRes is String) {
+        res = ResolutionPreset.values.firstWhere(
+          (item) => item.name == savedRes,
+          orElse: () => ResolutionPreset.max,
+        );
+      }
+    } catch (_) {
+      // A damaged or older settings record must never prevent camera startup.
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    if (_restoring) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 350), () {
+      unawaited(_persistPreferences());
+    });
+  }
+
+  Future<void> _persistPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('rahgeer_camera_settings_v1', jsonEncode({
+        'filter': filter,
+        'intensity': intensity,
+        'preset': preset,
+        'lang': lang,
+        'beauty': beauty,
+        'on': on,
+        'fav': fav.toList(),
+        'recent': recent,
+        'grid': grid,
+        'square': square,
+        'stamp': stamp,
+        'burst': burst,
+        'best': best,
+        'steady': steady,
+        'autoTone': autoTone,
+        'keepOrig': keepOrig,
+        'timer': timer,
+        'burstCount': burstCount,
+        'galleryOldestFirst': galleryOldestFirst,
+        'clean': clean,
+        'cap': cap,
+        'res': res.name,
+      }));
+    } catch (_) {
+      // Camera use must continue even if the device storage is unavailable.
+    }
+  }
 
   void ping() => notifyListeners();
   FDef get def => allFilters.firstWhere((e) => e.name == filter);
