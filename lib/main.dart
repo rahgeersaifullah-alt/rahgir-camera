@@ -28,7 +28,18 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await app.loadPreferences();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  cams = await availableCameras();
+  // Camera enumeration can fail on devices with a temporarily unavailable
+  // camera service. Keep the app launchable and let the camera screen report
+  // the unavailable hardware instead of crashing before runApp().
+  try {
+    cams = await availableCameras();
+  } on PlatformException catch (e) {
+    cams = <CameraDescription>[];
+    debugPrint('Camera discovery unavailable: ${e.code}: ${e.message}');
+  } catch (e) {
+    cams = <CameraDescription>[];
+    debugPrint('Camera discovery failed: $e');
+  }
   final docs = await getApplicationDocumentsDirectory();
   store = Directory('${docs.path}/rahgeer');
   await store.create(recursive: true);
