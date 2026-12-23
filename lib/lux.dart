@@ -654,6 +654,9 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
     setState(() => mode = m);
     lux.proOn = m == 3;
     lux.ping();
+    if (m == 2) {
+      msg('Video is recorded from the camera feed. Photo filters, face retouch and beauty edits are not embedded in video yet.');
+    }
     if (m == 3) openPro();
   }
 
@@ -1185,16 +1188,17 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               },
               child: Stack(fit: StackFit.expand, children: [
                 ColorFiltered(
-                  colorFilter: ColorFilter.matrix(luxPreview()),
+                  colorFilter: ColorFilter.matrix(
+                      mode == 2 ? buildMatrix(allFilters.first, 1) : luxPreview()),
                   child: (cams[idx].lensDirection == CameraLensDirection.front && lux.mirrorPreview)
                       ? Transform(alignment: Alignment.center, transform: Matrix4.rotationY(math.pi), child: CameraPreview(cc))
                       : CameraPreview(cc),
                 ),
-                if (look.active && look.cur!.vig > 0)
+                if (mode != 2 && look.active && look.cur!.vig > 0)
                   IgnorePointer(
                       child: CustomPaint(
                           painter: VigPainter(look.cur!.vig * look.amt))),
-                if (fx.hasOverlay)
+                if (mode != 2 && fx.hasOverlay)
                   IgnorePointer(
                       child: CustomPaint(
                           painter: FxPainter(fx.light, fx.lightAmt, fx.over,
@@ -1296,7 +1300,8 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
               on: lux.afLock),
         ]),
       ),
-      const Positioned(left: 0, right: 0, bottom: 0, child: GlowStrip()),
+      if (mode != 2)
+        const Positioned(left: 0, right: 0, bottom: 0, child: GlowStrip()),
     ]);
   }
 
