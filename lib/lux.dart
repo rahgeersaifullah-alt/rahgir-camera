@@ -561,6 +561,12 @@ class _LuxHomeState extends State<LuxHome> with WidgetsBindingObserver {
         final dst = '${store.path}/v_${DateTime.now().microsecondsSinceEpoch}.mp4';
         await File(f.path).copy(dst);
         await Gal.putVideo(dst);
+        try {
+          final tempVideo = File(f.path);
+          if (await tempVideo.exists()) await tempVideo.delete();
+        } catch (_) {
+          // Keep the saved gallery copy even if temporary cleanup is blocked.
+        }
         galleryTick.value++;
         msg('ویڈیو محفوظ ہو گئی');
         if (!mounted) return;
