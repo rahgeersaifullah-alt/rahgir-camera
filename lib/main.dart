@@ -548,13 +548,13 @@ class AppState extends ChangeNotifier {
       autoTone = flag('autoTone', autoTone);
       keepOrig = flag('keepOrig', keepOrig);
       galleryOldestFirst = flag('galleryOldestFirst', galleryOldestFirst);
-      if (values['timer'] is int) timer = (values['timer'] as int).clamp(0, 15);
+      if (values['timer'] is int) timer = (values['timer'] as int).clamp(0, 15).toInt();
       if (values['burstCount'] is int) {
         final count = values['burstCount'] as int;
         if ([3, 5, 10].contains(count)) burstCount = count;
       }
-      if (values['clean'] is int) clean = (values['clean'] as int).clamp(0, 2);
-      if (values['cap'] is int) cap = (values['cap'] as int).clamp(0, 6000);
+      if (values['clean'] is int) clean = (values['clean'] as int).clamp(0, 2).toInt();
+      if (values['cap'] is int) cap = (values['cap'] as int).clamp(0, 6000).toInt();
       final savedRes = values['res'];
       if (savedRes is String) {
         res = ResolutionPreset.values.firstWhere(
