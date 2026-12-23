@@ -23,7 +23,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: dart run flutter_launcher_icons
-      - run: flutter build apk --release --stacktrace
+      - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: rahgeer-camera
