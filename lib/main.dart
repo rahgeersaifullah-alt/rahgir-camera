@@ -2229,7 +2229,7 @@ class SettingsTab extends StatelessWidget {
               sw('Steady Shot (हाथ स्थिर होने तक रुकें)', app.steady,
                   (v) => app.steady = v),
               sw('Best Shot (3 में से सबसे साफ़ चुनें)', app.best,
-                  (v) => app.best = v),
+                  (v) { app.best = v; if (v) app.burst = false; }),
               sw('Auto Tone (रोशनी और रंग ख़ुद सुधारें)', app.autoTone,
                   (v) => app.autoTone = v),
               sw('असली फ़ोटो भी गैलरी में रखें', app.keepOrig,
